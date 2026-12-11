@@ -1,0 +1,29 @@
+<!-- BR Cartographer 3D pure localization on a frozen pbstream (docs/design.md D5)
+	Starts cartographer_node only, no trajectory: br_autonomy localization_client calls /start_trajectory with the zone pose.
+	pbstream                 (required) absolute path of the frozen 3D map .pbstream
+	configuration_directory  default <share>/br_autonomy/lua
+	configuration_basename   default br_localize_3d.lua (br_start_blue_A.lua is the Option L example)
+	start_trajectory         true runs the one-shot cartographer_start_trajectory tool, for bench tests without br_autonomy
+	imu_topic / points_topic remaps of the imu and points2 inputs of cartographer (default imu, cloud)
+-->
+<launch>
+	<arg name="pbstream" description="absolute path of the frozen 3D .pbstream"/>
+	<arg name="configuration_directory" default="$(find-pkg-share br_autonomy)/lua"/>
+	<arg name="configuration_basename" default="br_localize_3d.lua"/>
+	<arg name="use_sim_time" default="false"/>
+	<arg name="start_trajectory" default="false"/>
+	<arg name="imu_topic" default="imu"/>
+	<arg name="points_topic" default="cloud"/>
+
+	<node pkg="cartographer_ros" exec="cartographer_node" name="cartographer_node" output="screen"
+		args="-configuration_directory $(var configuration_directory) -configuration_basename $(var configuration_basename) -load_state_filename $(var pbstream) -load_frozen_state=true -start_trajectory_with_default_topics=false">
+		<param name="use_sim_time" value="$(var use_sim_time)"/>
+		<remap from="imu" to="$(var imu_topic)"/>
+		<remap from="points2" to="$(var points_topic)"/>
+	</node>
+
+	<!-- Bench only, br_autonomy normally starts the trajectory with the zone pose
+		One-shot tool, waits for /start_trajectory and exits -->
+	<node if="$(var start_trajectory)" pkg="cartographer_ros" exec="cartographer_start_trajectory" output="screen"
+		args="-configuration_directory $(var configuration_directory) -configuration_basename $(var configuration_basename) -use_initial_pose=false -relative_to_trajectory_id 0"/>
+</launch>

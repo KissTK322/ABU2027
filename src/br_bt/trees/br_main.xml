@@ -1,0 +1,131 @@
+<?xml version="1.0"?>
+<!-- Builder Robot main tree (design D7.4), BehaviorTree.CPP v4
+     Changes from the D7.4 sketch (see test_behaviour.cpp):
+       * the outer loop has ForceSuccess, so a freeze does not stop the tree for good
+       * NoNewStart in the guard: a retry press restarts WaitForStart and InitLocalization
+       * ReactiveFallback for the endgame switch, a plain Fallback never checks IsEndgame again
+       * WaitTask (backend clock) instead of Sleep, Sleep is wrong with virtual time
+       * Switch2 for ENSHRINE and PARK in the default branch of Switch6 -->
+<root BTCPP_format="4" main_tree_to_execute="BR_Main">
+
+  <BehaviorTree ID="BR_Main">
+    <KeepRunningUntilFailure>            <!-- outer loop, survives freezes and retries -->
+      <ForceSuccess>
+        <Sequence>
+          <WaitForStart zone="{zone}" is_retry="{is_retry}"/>
+          <InitLocalization zone="{zone}"/>
+          <ReactiveSequence name="match_guard">
+            <NotFrozen/>                 <!-- a freeze halts everything below, we re-plan after it -->
+            <NoNewStart/>                <!-- a retry press restarts the sequence above -->
+            <ReactiveFallback>
+              <Sequence>
+                <IsEndgame margin_s="6"/>
+                <ReleaseAndRetreat/>
+                <HoldUntilBuzzer/>       <!-- RUNNING forever, motors stopped -->
+              </Sequence>
+              <SubTree ID="WorkLoop" _autoremap="true"/>
+            </ReactiveFallback>
+          </ReactiveSequence>
+        </Sequence>
+      </ForceSuccess>
+    </KeepRunningUntilFailure>
+  </BehaviorTree>
+
+  <BehaviorTree ID="WorkLoop">
+    <KeepRunningUntilFailure>
+      <ForceSuccess>                     <!-- a failed task must not end the loop -->
+        <Sequence>
+          <SelectNextTask task_type="{task_type}" task_poi="{task_poi}"
+                          n_earth="{n_earth}" n_sky="{n_sky}" wait_s="{wait_s}"/>
+          <Switch6 variable="{task_type}"
+                   case_1="ENTER_L1" case_2="PICK" case_3="PLACE"
+                   case_4="CLIMB_UP" case_5="CLIMB_DOWN" case_6="MUSTIKA">
+            <SubTree ID="EnterL1"        _autoremap="true"/>
+            <SubTree ID="PickAtTransfer" _autoremap="true"/>
+            <SubTree ID="PlaceOnSpot"    _autoremap="true"/>
+            <SubTree ID="ChangeTier"     _autoremap="true" climb_op="CLIMB_UP"/>
+            <SubTree ID="ChangeTier"     _autoremap="true" climb_op="CLIMB_DOWN"/>
+            <SubTree ID="MustikaRun"     _autoremap="true"/>
+            <Switch2 variable="{task_type}" case_1="ENSHRINE" case_2="PARK">
+              <SubTree ID="EnshrineTask" _autoremap="true"/>
+              <SubTree ID="ParkTask"/>
+              <WaitTask wait_s="{wait_s}"/>   <!-- default: WAIT -->
+            </Switch2>
+          </Switch6>
+        </Sequence>
+      </ForceSuccess>
+    </KeepRunningUntilFailure>
+  </BehaviorTree>
+
+  <BehaviorTree ID="EnterL1">
+    <Sequence>
+      <NavigateToPoi poi="transfer"/>             <!-- one path over ground, ramp and L1 -->
+      <ConfirmTier tier="L1" timeout_s="2"/>
+      <ActivateTierGrid tier="L1"/>
+    </Sequence>
+  </BehaviorTree>
+
+  <BehaviorTree ID="PickAtTransfer">
+    <Fallback>
+      <Sequence>
+        <NavigateToPoi poi="transfer"/>
+        <WaitForTransfer n_earth="{n_earth}" n_sky="{n_sky}" timeout_s="10"/>
+        <MechAction op="PICK" n_earth="{n_earth}" n_sky="{n_sky}"/>
+      </Sequence>
+      <CommitFailure task_poi="transfer"/>
+    </Fallback>
+  </BehaviorTree>
+
+  <BehaviorTree ID="PlaceOnSpot">
+    <Fallback>
+      <Sequence>
+        <ReactiveSequence>
+          <SpotStillValid spot="{task_poi}"/>
+          <NavigateToPoi poi="{task_poi}"/>
+        </ReactiveSequence>
+        <MechAction op="PLACE" spot="{task_poi}"/>  <!-- layer from the world model -->
+      </Sequence>
+      <CommitFailure task_poi="{task_poi}"/>
+    </Fallback>
+  </BehaviorTree>
+
+  <BehaviorTree ID="ChangeTier">                   <!-- climb_op is CLIMB_UP or CLIMB_DOWN -->
+    <Sequence>
+      <NavigateToPoi poi="climb_station_nearest"/>
+      <MechAction op="{climb_op}"/>
+      <ConfirmTier tier="auto" timeout_s="2"/>
+      <ActivateTierGrid tier="auto"/>             <!-- build the L2 (or L1) grid now -->
+    </Sequence>
+  </BehaviorTree>
+
+  <BehaviorTree ID="MustikaRun">
+    <Fallback>
+      <Sequence>
+        <NavigateToPoi poi="transfer"/>
+        <WaitForTransfer n_earth="0" n_sky="0" timeout_s="20"/>   <!-- wait for the Mustika -->
+        <MechAction op="GRAB_MUSTIKA"/>
+        <SubTree ID="ChangeTier" _autoremap="true" climb_op="CLIMB_UP"/>
+        <NavigateToPoi poi="central_pillar"/>
+        <MechAction op="ENSHRINE"/>
+      </Sequence>
+      <CommitFailure task_poi="transfer"/>
+    </Fallback>
+  </BehaviorTree>
+
+  <BehaviorTree ID="ParkTask">                     <!-- the pause stops the idle Park from spinning -->
+    <Sequence>
+      <ReleaseAndRetreat/>
+      <WaitTask wait_s="0.5"/>
+    </Sequence>
+  </BehaviorTree>
+
+  <BehaviorTree ID="EnshrineTask">                 <!-- the BR holds the Mustika already -->
+    <Fallback>
+      <Sequence>
+        <NavigateToPoi poi="central_pillar"/>
+        <MechAction op="ENSHRINE"/>
+      </Sequence>
+      <CommitFailure task_poi="central_pillar"/>
+    </Fallback>
+  </BehaviorTree>
+</root>

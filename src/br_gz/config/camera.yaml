@@ -1,0 +1,16 @@
+# Camera of the BR in the sim. Same numbers as br_vision (copied, so br_gz does not need br_vision built)
+#   intrinsics: br_vision/params/camera_c270_1280x720.yaml (Logitech C270, calibrated at 1280 x 720)
+#   mount: br_vision/params/br_vision.yaml (mount_xyz, mount_rpy on base_link, a guess like there)
+# If br_vision changes, change these too.
+camera:
+    # Sim image size, the calibration is scaled to it (fx_sim = fx * width / calib_width)
+    width: 640
+    height: 360
+    calib_width: 1280
+    fx: 1522.8241182981392
+    # Mount on base_link, xyz in m, rpy in rad (pitch > 0 looks down)
+    mount_xyz: [0.15, 0.0, 0.65]   # placeholder, real robot value not known yet (1.15 m above the floor)
+    mount_rpy: [0.0, 0.5236, 0.0]   # placeholder, real robot value not known yet (30 deg down)
+    rate: 10.0
+    near: 0.1
+    far: 15.0

@@ -1,0 +1,157 @@
+cmake_minimum_required(VERSION 3.8)
+project(br_gz)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+add_compile_options(-Wall -Wextra -Wpedantic)
+
+# find dependencies
+find_package(ament_cmake REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(tf2_ros REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(visualization_msgs REQUIRED)
+find_package(ament_index_cpp REQUIRED)
+find_package(br_interfaces REQUIRED)
+find_package(br_core REQUIRED)
+find_package(gz_transport_vendor REQUIRED)
+find_package(gz_msgs_vendor REQUIRED)
+find_package(gz-transport13 REQUIRED)
+find_package(gz-msgs10 REQUIRED)
+
+set(br_gz_dependencies
+	rclcpp
+	tf2_ros
+	visualization_msgs
+	ament_index_cpp
+	br_interfaces
+)
+
+# Moves the gz model br and the blocks in the match_gz mode
+add_executable(br_gz_bridge
+	src/br_gz_bridge.cpp
+)
+
+ament_target_dependencies(
+	br_gz_bridge
+	${br_gz_dependencies}
+)
+
+target_link_libraries(
+	br_gz_bridge
+	br_core::br_core
+	gz-transport13::gz-transport13
+	gz-msgs10::gz-msgs10
+)
+
+install(
+	TARGETS br_gz_bridge
+	DESTINATION lib/${PROJECT_NAME}
+)
+
+# Sets z, roll and pitch of the robot from the field model in the drive_gz mode
+add_executable(br_gz_terrain
+	src/br_gz_terrain.cpp
+)
+
+ament_target_dependencies(
+	br_gz_terrain
+	rclcpp
+	ament_index_cpp
+)
+
+target_link_libraries(
+	br_gz_terrain
+	br_core::br_core
+	gz-transport13::gz-transport13
+	gz-msgs10::gz-msgs10
+)
+
+install(
+	TARGETS br_gz_terrain
+	DESTINATION lib/${PROJECT_NAME}
+)
+
+
+# Compares the Cartographer pose with the gz truth (pose_source cartographer)
+add_executable(br_gz_pose_check
+	src/br_gz_pose_check.cpp
+)
+
+ament_target_dependencies(
+	br_gz_pose_check
+	rclcpp
+	tf2_ros
+	geometry_msgs
+)
+
+install(
+	TARGETS br_gz_pose_check
+	DESTINATION lib/${PROJECT_NAME}
+)
+
+install(
+	PROGRAMS scripts/br_map_route.sh
+	DESTINATION lib/${PROJECT_NAME}
+)
+install(
+	DIRECTORY worlds models urdf config launch rviz
+	DESTINATION share/${PROJECT_NAME}
+)
+
+# GZ_SIM_RESOURCE_PATH for model://
+ament_environment_hooks(env-hooks/br_gz.dsv)
+
+if(BUILD_TESTING)
+	# Needs the gz server and software rendering, one test at a time (RAM)
+	foreach(mode 2d 3d)
+		add_test(
+			NAME gz_smoke_${mode}
+			COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test/smoke_test.sh ${mode}
+		)
+		set_tests_properties(
+			gz_smoke_${mode} PROPERTIES
+			TIMEOUT 300
+			RUN_SERIAL TRUE
+			ENVIRONMENT "ROS_DOMAIN_ID=55;ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST"
+		)
+	endforeach()
+
+	# The whole autonomy plays a short match, gz server only
+	add_test(
+		NAME gz_match
+		COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test/match_test.sh
+	)
+	set_tests_properties(
+		gz_match PROPERTIES
+		TIMEOUT 400
+		RUN_SERIAL TRUE
+		ENVIRONMENT "ROS_DOMAIN_ID=56;ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST"
+	)
+
+	# Phase B: the E12 tracker follows paths on the ground, the ramp and L1 (gz server only)
+	add_test(
+		NAME gz_drive_path
+		COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test/path_test.sh
+	)
+	set_tests_properties(
+		gz_drive_path PROPERTIES
+		TIMEOUT 400
+		RUN_SERIAL TRUE
+		ENVIRONMENT "ROS_DOMAIN_ID=76;ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST"
+	)
+
+	# Phase B: a 90 s match, the autonomy drives the gz robot through the tracker
+	add_test(
+		NAME gz_drive_match
+		COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test/drive_test.sh
+	)
+	set_tests_properties(
+		gz_drive_match PROPERTIES
+		TIMEOUT 500
+		RUN_SERIAL TRUE
+		ENVIRONMENT "ROS_DOMAIN_ID=77;ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST"
+	)
+endif()
+
+ament_package()

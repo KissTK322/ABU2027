@@ -1,0 +1,9 @@
+# debug/tools; also used by launch tests
+string goal_poi
+geometry_msgs/Pose2D goal_pose  # used if goal_poi empty
+uint8 goal_tier
+---
+bool ok
+nav_msgs/Path path
+float32 est_time_s
+string detail

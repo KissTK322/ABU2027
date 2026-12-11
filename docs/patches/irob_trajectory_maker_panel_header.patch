@@ -1,0 +1,42 @@
+Add the declarations that 7dda1ab uses in irob_trajectory_maker_panel.cpp
+(qLabelIrobStatus_, subIrobStatus, pubIrobEmergency, irobEmergencyMsg,
+vIrobStatusCallbackHandler, vButtonEmergencyStop). Without them the package does not build.
+
+diff --git a/irob_trajectory_maker/include/irob_trajectory_maker/irob_trajectory_maker_panel.hpp b/irob_trajectory_maker/include/irob_trajectory_maker/irob_trajectory_maker_panel.hpp
+index e7a79cc..eda5ec7 100644
+--- a/irob_trajectory_maker/include/irob_trajectory_maker/irob_trajectory_maker_panel.hpp
++++ b/irob_trajectory_maker/include/irob_trajectory_maker/irob_trajectory_maker_panel.hpp
+@@ -51,7 +51,8 @@ namespace irob_trajec_maker_panel
+ 			QLabel*			qLabelPositionY_;
+ 			QLabel*			qLabelPosePoints_;
+ 			QLabel*			qLabelRobotState_;
+-			
++			QLabel*			qLabelIrobStatus_;
++
+ 			// Layout : Control buttons
+ 			QVBoxLayout*	qBoxControlBtns_;
+ 			QPushButton*	qButtonUndo_;
+@@ -79,7 +80,14 @@ namespace irob_trajec_maker_panel
+ 			irob_msgs::msg::IrobCmdMsg toBackendMsg;
+ 			
+ 			void vIrobBackendCallbackHandler(const irob_msgs::msg::IrobCmdMsg::SharedPtr backendMsg);
+-		
++
++			// iRob maneuv3r status and emergency stop
++			rclcpp::Subscription<irob_msgs::msg::IrobCmdMsg>::SharedPtr	subIrobStatus;
++			rclcpp::Publisher<irob_msgs::msg::IrobCmdMsg>::SharedPtr	pubIrobEmergency;
++			irob_msgs::msg::IrobCmdMsg irobEmergencyMsg;
++
++			void vIrobStatusCallbackHandler(const irob_msgs::msg::IrobCmdMsg::SharedPtr statusMsg);
++
+ 			// Wall timer for connection status check of backend to panel 
+ 			rclcpp::TimerBase::SharedPtr timer_;
+ 			void vIrobBackendAliveCheck();
+@@ -93,6 +101,7 @@ namespace irob_trajec_maker_panel
+ 			void vButtonPublishPath();
+ 			void vButtonSaveFilePicker();
+ 			void vButtonOpenFilePicker();
++			void vButtonEmergencyStop();
+ 			
+ 	};
+ 	

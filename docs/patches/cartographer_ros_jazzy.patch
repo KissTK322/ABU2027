@@ -1,0 +1,35 @@
+--- a/cartographer_ros/CMakeLists.txt	2026-12-10 21:27:35.643991200 +0700
++++ b/cartographer_ros/CMakeLists.txt	2026-12-10 21:29:44.242639673 +0700
+@@ -72,7 +72,6 @@
+   src/node_constants.cpp
+   src/node.cpp
+   src/node_options.cpp
+-  src/offline_node.cpp
+   src/playable_bag.cpp
+   src/ros_log_sink.cpp
+   src/ros_map.cpp
+@@ -164,7 +163,10 @@
+   rclcpp::rclcpp
+ )
+ 
+-add_executable(cartographer_offline_node src/offline_node_main.cpp)
++add_executable(cartographer_offline_node src/offline_node_main.cpp src/offline_node.cpp)
++if ("$ENV{ROS_DISTRO}" STRLESS "kilted")
++  target_compile_definitions(cartographer_offline_node PRIVATE "-DUSE_URDF_H_FILES")
++endif()
+ target_include_directories(cartographer_offline_node PRIVATE
+   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+   "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>"
+@@ -175,6 +177,12 @@
+   cartographer
+   gflags
+   rclcpp::rclcpp
++  rosbag2_cpp::rosbag2_cpp
++  rosbag2_storage::rosbag2_storage
++  ${std_msgs_TARGETS}
++  tf2::tf2
++  tf2_eigen::tf2_eigen
++  urdf::urdf
+ )
+ 
+ add_executable(cartographer_assets_writer src/assets_writer_main.cpp)

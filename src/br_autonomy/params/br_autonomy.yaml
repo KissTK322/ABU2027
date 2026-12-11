@@ -1,0 +1,44 @@
+# BR autonomy node parameters, used by br_fake.launch.xml and br_robot.launch.xml
+/br/br_autonomy_node:
+  ros__parameters:
+    team: blue                     # blue | red (also selects the mirrored field)
+    strategy: ""                   # "" = planner.yaml; greedy | lookahead | script | script+greedy
+    config_dir: ""                 # "" = share/br_core/config
+    tree_file: ""                  # "" = share/br_bt/trees/br_main.xml
+    match_mode: false              # true: set_world_fact is refused (competition)
+    t_end: 180.0                   # match length (s); shorten for tests
+    tick_period_s: 0.05            # 20 Hz tree tick (plus event ticks)
+    world_period_s: 1.0            # /br/world also published at this period
+    map_frame: map
+    base_frame: base_link
+    base_link_height: 0.5          # lidar height above the tier surface, must match the TF z offset (placeholder, real robot value not known yet)
+    tier_z_tol: 0.12
+    tf_timeout_s: 0.5              # TF older than this: localizationOk() false
+    transfer_obs_timeout_s: 1.5    # perception older than this: the BT assumes TR deliveries
+    latched_inputs: true           # start/freeze are subscribed transient_local; the publishers must match
+    sky_top_votes: 5               # camera frames in the sky colour vote, never from one frame
+    sky_top_min_conf: 0.6          # a camera answer below this counts as unknown
+    nav_timeout_factor: 3.0
+    nav_timeout_extra_s: 5.0
+    nav_replans: 1
+    mech_timeout_s: 20.0
+    init_loc_timeout_s: 3.0
+    wait_task_max_s: 2.0
+    retreat_distance_m: 0.4
+    retreat_trigger_m: 1.2
+    block_min_height: 4            # 4 = dynamic layer never blocks spots
+    nav:
+      starting_timeout_s: 1.0      # resend once, then fail (docs/design.md D6.3)
+      stuck_factor: 2.0            # stuck if no `done` after stuck_factor * est + stuck_extra_s
+      stuck_extra_s: 3.0
+    localization:
+      # none: no localization service (fake hardware or an external node), reinit succeeds at once
+      # cartographer: finish_trajectory then start_trajectory with the zone pose (docs/design.md D5.3)
+      #   needs cartographer_ros_msgs at build time, otherwise reinit fails and the BT goes on after init_loc_timeout_s
+      #   only compile-checked here, cartographer_ros is not installed on the dev machine
+      mode: none
+      configuration_directory: ""  # directory with br_localize_3d.lua
+      configuration_basename: br_localize_3d.lua
+      start_service: /start_trajectory
+      finish_service: /finish_trajectory
+      timeout_s: 5.0

@@ -1,0 +1,363 @@
+--- a/iRob_bot_ros2/irob_controller/CMakeLists.txt
++++ b/iRob_bot_ros2/irob_controller/CMakeLists.txt
+@@ -1,9 +1,17 @@
+ cmake_minimum_required(VERSION 3.8)
+ project(irob_controller)
+ 
+-set(CMAKE_BUILD_TYPE "Release")
+-set(CMAKE_CXX_FLAGS "-std=c++17")
+-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -Wall -Wextra -Wpedantic -g")
++# Respect the command line (-DCMAKE_BUILD_TYPE=..., -DCMAKE_CXX_FLAGS=...); default to Release only if unset.
++if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
++  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
++endif()
++set(CMAKE_CXX_STANDARD 17)
++set(CMAKE_CXX_STANDARD_REQUIRED ON)
++# CMake's default CMAKE_CXX_FLAGS_RELEASE is "-O3 -DNDEBUG" (GCC/Clang), so Release gets -DNDEBUG and no -g.
++# Nothing here overrides flags given on the command line.
++if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
++  add_compile_options(-Wall -Wextra -Wpedantic)
++endif()
+ 
+ # find dependencies
+ find_package(ament_cmake REQUIRED)
+--- a/iRob_bot_ros2/irob_controller/src/iRob_controller.cpp
++++ b/iRob_bot_ros2/irob_controller/src/iRob_controller.cpp
+@@ -68,7 +68,11 @@
+ 	
+ 	float gear_ratio = 0.0f;
+ 	
+-	float cur_x_pos, cur_y_pos, cur_az_ang = 0.0f;
++	float cur_x_pos = 0.0f, cur_y_pos = 0.0f, cur_az_ang = 0.0f;
++	
++	// Measured time between motor feedback callbacks (odometry integration step)
++	std::chrono::steady_clock::time_point tLastFeedback;
++	bool bHaveLastFeedback = false;
+ 	
+ 	bool pub_tf;
+ 	
+@@ -110,6 +114,10 @@
+ 		declare_parameter("publish_tf", true);
+ 		get_parameter("publish_tf", pub_tf);
+ 		
++		// Create the /tf broadcaster once (was re-created on every feedback callback)
++		if(pub_tf)
++			br = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
++		
+ 		irob_holo_plugin = 
+ 			irob_holoLoader.createSharedInstance(
+ 				robot_irob_param_t.irob_robot_type
+@@ -205,14 +213,25 @@
+ 			&wheel_fbvel_t
+ 		);
+ 		
++		// Integration step = measured time since the previous feedback message
++		// (was a fixed LOOP_TIME_SEC = 20 ms, wrong for the 100 Hz ETH interface).
++		double dt = (double)LOOP_TIME_MIL / 1000.0;	// fallback for the very first message
++		auto tNow = std::chrono::steady_clock::now();
++		if(bHaveLastFeedback){
++			dt = std::chrono::duration<double>(tNow - tLastFeedback).count();
++			// Guard against stalls/bursts: skip integration of implausible steps
++			if(dt > 0.25) dt = 0.0;
++		}
++		tLastFeedback = tNow;
++		bHaveLastFeedback = true;
++		
+ 		// Forward euler integration (1st order integration)
+-		cur_az_ang 	+= fbvel_t.vel_az * LOOP_TIME_SEC; 
+-		cur_x_pos 	+= ((fbvel_t.vel_x * cos(cur_az_ang)) - (fbvel_t.vel_y * sin(cur_az_ang))) * LOOP_TIME_SEC;
+-		cur_y_pos 	+= ((fbvel_t.vel_x * sin(cur_az_ang)) + (fbvel_t.vel_y * cos(cur_az_ang))) * LOOP_TIME_SEC;
++		cur_az_ang 	+= fbvel_t.vel_az * dt; 
++		cur_x_pos 	+= ((fbvel_t.vel_x * cos(cur_az_ang)) - (fbvel_t.vel_y * sin(cur_az_ang))) * dt;
++		cur_y_pos 	+= ((fbvel_t.vel_x * sin(cur_az_ang)) + (fbvel_t.vel_y * cos(cur_az_ang))) * dt;
+ 			
+ 		
+ 		nav_msgs::msg::Odometry robotOdom;
+-		br = std::make_unique<tf2_ros::TransformBroadcaster>(this);
+ 		geometry_msgs::msg::TransformStamped transform;
+ 
+ 		tf2::Quaternion xyz_angular;
+@@ -283,4 +302,4 @@
+ 	auto irob_ctrlr {std::make_shared<irob_rbc_ctrl>()};
+ 	rclcpp::spin(irob_ctrlr);
+ 	rclcpp::shutdown();
+-}
+\ No newline at end of file
++}
+\ No newline at end of file
+--- a/iRob_bot_ros2/irob_interface/CMakeLists.txt
++++ b/iRob_bot_ros2/irob_interface/CMakeLists.txt
+@@ -1,9 +1,17 @@
+ cmake_minimum_required(VERSION 3.8)
+ project(irob_interface)
+ 
+-set(CMAKE_BUILD_TYPE "Release")
+-set(CMAKE_CXX_FLAGS "-std=c++17")
+-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -Wall -Wextra -Wpedantic -g")
++# Respect the command line (-DCMAKE_BUILD_TYPE=..., -DCMAKE_CXX_FLAGS=...); default to Release only if unset.
++if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
++  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
++endif()
++set(CMAKE_CXX_STANDARD 17)
++set(CMAKE_CXX_STANDARD_REQUIRED ON)
++# CMake's default CMAKE_CXX_FLAGS_RELEASE is "-O3 -DNDEBUG" (GCC/Clang), so Release gets -DNDEBUG and no -g.
++# Nothing here overrides flags given on the command line.
++if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
++  add_compile_options(-Wall -Wextra -Wpedantic)
++endif()
+ 
+ # find dependencies
+ find_package(ament_cmake REQUIRED)
+--- a/iRob_bot_ros2/irob_interface/src/iRob_interface_eth.cpp
++++ b/iRob_bot_ros2/irob_interface/src/iRob_interface_eth.cpp
+@@ -10,6 +10,7 @@
+ #include <netinet/in.h>
+ #include <sys/socket.h>
+ #include <sys/ioctl.h> 
++#include <poll.h>
+ #include <fcntl.h>
+ #include <unistd.h>
+ #include <errno.h>
+@@ -494,12 +495,42 @@
+ 		
+ 		while(1){
+ 			
++			// CPU fix: sleep until the socket is readable or the next 100 Hz send slot is due
++			// (was a 100% CPU busy loop per motor thread).
++			{
++				int i32PollTimeoutMs = LOOP_TIME_MIL;
++				if(u32iRobEthFsm == eIROB_STATE_RUN){
++					int64_t i64RemainNs = 
++						(dControlSendDuration - (this->get_clock()->now() - tControlTick)).nanoseconds();
++					// round up, wake at least in 1 ms, at most one loop period
++					i32PollTimeoutMs = (int)((i64RemainNs + 999999) / 1000000);
++					if(i32PollTimeoutMs < 1) i32PollTimeoutMs = 1;
++					if(i32PollTimeoutMs > LOOP_TIME_MIL) i32PollTimeoutMs = LOOP_TIME_MIL;
++				}
++				
++				struct pollfd sPollFd;
++				sPollFd.fd 		= i32iRobSocketFd;
++				sPollFd.events 	= POLLIN;
++				sPollFd.revents = 0;
++				
++				int i32PollRet = poll(&sPollFd, 1, i32PollTimeoutMs);
++				
++				// Not connected (POLLERR/POLLHUP) returns immediately, don't spin on it
++				if((i32PollRet > 0) && (sPollFd.revents & (POLLERR | POLLHUP | POLLNVAL))){
++					usleep(i32PollTimeoutMs * 1000);
++				}
++			}
++			
+ 			ioctl(
+ 				i32iRobSocketFd,
+ 				FIONREAD,
+ 				&i32RxBytes
+ 			);
+ 			
++			// Partial header (1-3 bytes) keeps POLLIN asserted, don't spin on it
++			if((i32RxBytes > 0) && (i32RxBytes < 4))
++				usleep(1000);
++			
+ 			if(i32RxBytes >= 4){
+ 				RCLCPP_DEBUG(
+ 					this->get_logger(),
+--- a/iRob_bot_ros2/irob_interface/src/iRob_interface_wireless.cpp
++++ b/iRob_bot_ros2/irob_interface/src/iRob_interface_wireless.cpp
+@@ -10,6 +10,7 @@
+ #include <netinet/in.h>
+ #include <sys/socket.h>
+ #include <sys/ioctl.h> 
++#include <poll.h>
+ #include <fcntl.h>
+ #include <unistd.h>
+ #include <errno.h>
+@@ -337,8 +338,29 @@
+ 				&rx_bytes
+ 				);
+ 				
+-			if(rx_bytes < ROS_COMM_RX_SIZE)
+-				goto lWait;
++			if(rx_bytes < ROS_COMM_RX_SIZE){
++				// CPU fix: sleep until data arrives instead of spinning on FIONREAD
++				struct pollfd sPollFd;
++				sPollFd.fd 		= i32iRobSocketFd;
++				sPollFd.events 	= POLLIN;
++				sPollFd.revents = 0;
++				
++				if(poll(&sPollFd, 1, 10) > 0){
++					// Woke up: if a full packet is still not there (partial data or
++					// POLLERR/POLLHUP, which return immediately), back off a little
++					ioctl(
++						i32iRobSocketFd,
++						FIONREAD,
++						&rx_bytes
++						);
++					if(rx_bytes < ROS_COMM_RX_SIZE){
++						usleep(1000);
++						goto lWait;
++					}
++				}else{
++					goto lWait;
++				}
++			}
+ 			
+ 			if(rx_bytes > ROS_COMM_RX_SIZE)
+ 				rx_bytes = ROS_COMM_RX_SIZE;
+@@ -360,6 +382,7 @@
+ 						errno
+ 					);
+ 				}
++				usleep(1000);	// don't spin on a persistent read error
+ 				goto lWait;	
+ 			}
+ 			
+--- a/iRob_bot_ros2/irob_maneuv3r/CMakeLists.txt
++++ b/iRob_bot_ros2/irob_maneuv3r/CMakeLists.txt
+@@ -1,9 +1,17 @@
+ cmake_minimum_required(VERSION 3.8)
+ project(irob_maneuv3r)
+ 
+-set(CMAKE_BUILD_TYPE "Release")
+-set(CMAKE_CXX_FLAGS "-std=c++17")
+-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -Wall -Wextra -Wpedantic -g")
++# Respect the command line (-DCMAKE_BUILD_TYPE=..., -DCMAKE_CXX_FLAGS=...); default to Release only if unset.
++if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
++  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
++endif()
++set(CMAKE_CXX_STANDARD 17)
++set(CMAKE_CXX_STANDARD_REQUIRED ON)
++# CMake's default CMAKE_CXX_FLAGS_RELEASE is "-O3 -DNDEBUG" (GCC/Clang), so Release gets -DNDEBUG and no -g.
++# Nothing here overrides flags given on the command line.
++if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
++  add_compile_options(-Wall -Wextra -Wpedantic)
++endif()
+ 
+ # find dependencies
+ find_package(ament_cmake REQUIRED)
+--- a/iRob_bot_ros2/irob_trajectory_maker/CMakeLists.txt
++++ b/iRob_bot_ros2/irob_trajectory_maker/CMakeLists.txt
+@@ -1,9 +1,17 @@
+ cmake_minimum_required(VERSION 3.8)
+ project(irob_trajectory_maker)
+ 
+-set(CMAKE_BUILD_TYPE "Release")
+-set(CMAKE_CXX_FLAGS "-std=c++17")
+-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -Wall -Wextra -Wpedantic -g")
++# Respect the command line (-DCMAKE_BUILD_TYPE=..., -DCMAKE_CXX_FLAGS=...); default to Release only if unset.
++if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
++  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
++endif()
++set(CMAKE_CXX_STANDARD 17)
++set(CMAKE_CXX_STANDARD_REQUIRED ON)
++# CMake's default CMAKE_CXX_FLAGS_RELEASE is "-O3 -DNDEBUG" (GCC/Clang), so Release gets -DNDEBUG and no -g.
++# Nothing here overrides flags given on the command line.
++if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
++  add_compile_options(-Wall -Wextra -Wpedantic)
++endif()
+ 
+ find_package(ament_cmake_ros REQUIRED)
+ find_package(ament_cmake_python REQUIRED)
+--- a/iRob_bot_ros2/irob_trajectory_server/CMakeLists.txt
++++ b/iRob_bot_ros2/irob_trajectory_server/CMakeLists.txt
+@@ -1,9 +1,17 @@
+ cmake_minimum_required(VERSION 3.8)
+ project(irob_trajectory_server)
+ 
+-set(CMAKE_BUILD_TYPE "Release")
+-set(CMAKE_CXX_FLAGS "-std=c++17")
+-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -Wall -Wextra -Wpedantic -g")
++# Respect the command line (-DCMAKE_BUILD_TYPE=..., -DCMAKE_CXX_FLAGS=...); default to Release only if unset.
++if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
++  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
++endif()
++set(CMAKE_CXX_STANDARD 17)
++set(CMAKE_CXX_STANDARD_REQUIRED ON)
++# CMake's default CMAKE_CXX_FLAGS_RELEASE is "-O3 -DNDEBUG" (GCC/Clang), so Release gets -DNDEBUG and no -g.
++# Nothing here overrides flags given on the command line.
++if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
++  add_compile_options(-Wall -Wextra -Wpedantic)
++endif()
+ 
+ # find dependencies
+ find_package(ament_cmake REQUIRED)
+--- a/iRob_bot_ros2/irob_trajectory_server/params/irob_traj_server_param.yaml
++++ b/iRob_bot_ros2/irob_trajectory_server/params/irob_traj_server_param.yaml
+@@ -5,4 +5,4 @@
+     odom_frame_id: "odom"
+     use_odom_tf_only: false
+     distance_update_threshold: 0.1      # 10 cm
+-    distance_update_threshold: 0.174533 # 10 degree
++    angle_update_threshold: 0.174533    # 10 degree
+--- a/iRob_bot_ros2/irob_trajectory_server/src/iRob_trajectory_server.cpp
++++ b/iRob_bot_ros2/irob_trajectory_server/src/iRob_trajectory_server.cpp
+@@ -66,11 +66,18 @@
+ 	
+ 	tf2::Quaternion quat_tf;
+ 	
+-	double fYaw;
+-	double prevYaw;
+-	double diffOrient;
+-	
+-	double prevX, prevY, diffX, diffY;
++	double fYaw = 0.0;
++	double prevYaw = 0.0;
++	double diffOrient = 0.0;
++	
++	double prevX = 0.0, prevY = 0.0, diffX = 0.0, diffY = 0.0;
++	
++	// The first valid pose is always added to the path
++	bool bHavePrevPose = false;
++	
++	// Max poses kept in the published path (oldest are dropped in chunks)
++	static constexpr size_t MAX_PATH_POSES 	= 2000;
++	static constexpr size_t PATH_DROP_CHUNK = 500;
+ 	
+ 	double diffDist;
+ 	
+@@ -165,14 +172,21 @@
+ 		diffDist = sqrt(diffX + diffY);
+ 		
+ 		// Calculate delta orientation
+-		diffOrient = fYaw - prevYaw;
+-		prevYaw = fYaw;
++		// (absolute, wrapped to [-pi, pi])
++		diffOrient = std::fabs(std::atan2(std::sin(fYaw - prevYaw), std::cos(fYaw - prevYaw)));
+ 		
+ 		// Update Postition and/or Orientation
+ 		if(
++		(!bHavePrevPose)					||
+ 		(diffDist > dist_update_threshold)	||
+ 		(diffOrient > ang_update_threshold)
+ 		){
++			// Remember the pose that was last added to the path
++			prevX = poseFeedback.transform.translation.x;
++			prevY = poseFeedback.transform.translation.y;
++			prevYaw = fYaw;
++			bHavePrevPose = true;
++
+ 			// Copy TransformStamped to PoseStamped
+ 			poseCurrent.header 	=  
+ 				poseFeedback.header;
+@@ -193,6 +207,14 @@
+ 				poseFeedback.transform.rotation.w;
+ 			
+ 			pathMsg.poses.push_back(poseCurrent);
++			
++			// Bound the size of the republished path
++			if(pathMsg.poses.size() > MAX_PATH_POSES){
++				pathMsg.poses.erase(
++					pathMsg.poses.begin(),
++					pathMsg.poses.begin() + PATH_DROP_CHUNK
++				);
++			}
+ 			pubPath->publish(pathMsg);
+ 		}
+ 	}
+@@ -204,4 +226,4 @@
+ 	auto irobTRAJ {std::make_shared<irob_traj_server>()};
+ 	rclcpp::spin(irobTRAJ);
+ 	rclcpp::shutdown();
+-}
+\ No newline at end of file
++}
+\ No newline at end of file

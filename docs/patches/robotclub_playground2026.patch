@@ -1,0 +1,192 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 9c4f82a..d8cc183 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1,9 +1,9 @@
+ cmake_minimum_required(VERSION 3.8)
+ project(robotclub_playground2026)
+ 
+-set(CMAKE_BUILD_TYPE "Release")
+-set(CMAKE_CXX_FLAGS "-std=c++17")
+-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -Wall -Wextra -Wpedantic -g")
++# Build type and flags come from the colcon command line (see docs/cpu_bottlenecks.md, section 12).
++set(CMAKE_CXX_STANDARD 17)
++set(CMAKE_CXX_STANDARD_REQUIRED ON)
+ 
+ # find dependencies
+ # Default ROS2 dependencies
+@@ -29,18 +29,19 @@ find_package(tf2_eigen REQUIRED)
+ # Robot specific dependencies
+ # iRob packages
+ find_package(irob_msgs REQUIRED)
+-find_package(irob_interface REQUIRED)
+-find_package(irob_controller REQUIRED)
+-find_package(irob_maneuv3r REQUIRED)
++find_package(irob_interface QUIET)
++find_package(irob_controller QUIET)
++find_package(irob_maneuv3r QUIET)
+ 
+ # Sensors packages
+ # find_package(ust_05ln_ros2 REQUIRED)
+ 
+ # SLAM packages
+-find_package(cartographer_ros REQUIRED)
++find_package(cartographer_ros QUIET)
+ 
+ # Navigation behavior
+-find_package(behaviortree_cpp_v3 REQUIRED)
++find_package(behaviortree_cpp REQUIRED)
++find_package(ament_index_cpp REQUIRED)
+ 
+ set(nav_behavior_dependencies
+ 	rclcpp
+@@ -48,7 +49,8 @@ set(nav_behavior_dependencies
+ 	nav_msgs
+ 	sensor_msgs
+ 	irob_msgs
+-	behaviortree_cpp_v3
++	behaviortree_cpp
++	ament_index_cpp
+ )
+ 
+ include_directories(
+diff --git a/include/nav_behavior/nav_behavior.hpp b/include/nav_behavior/nav_behavior.hpp
+index c92e688..061d598 100644
+--- a/include/nav_behavior/nav_behavior.hpp
++++ b/include/nav_behavior/nav_behavior.hpp
+@@ -1,5 +1,5 @@
+ #ifndef NAV_BEHAVIOR_HPP
+-#define HAV_BEHAVIOR_HPP
++#define NAV_BEHAVIOR_HPP
+ 
+ // ROS2 libraries
+ #include <rclcpp/rclcpp.hpp>
+@@ -16,8 +16,7 @@
+ #include "irob_msgs/msg/irob_cmd_msg.hpp"
+ 
+ // Behavior tree library
+-#include "behaviortree_cpp_v3/behavior_tree.h"
+-#include "behaviortree_cpp_v3/bt_factory.h"
++#include "behaviortree_cpp/bt_factory.h"
+ 
+ // Helper 
+ #include "ament_index_cpp/get_package_share_directory.hpp"
+@@ -28,6 +27,8 @@ class NavBehaviorNode : public rclcpp::Node {
+ 	// subscription to irob_maneuv3r on irob_stat message
+ 	rclcpp::Subscription<irob_msgs::msg::IrobCmdMsg>::SharedPtr subIrobStat;
+ 	std::string sIrobStatMsg;
++	// true once the tracker reported "starting" for the current goal
++	bool bIrobStarted = false;
+ 	
+ 	// irob_maneuv3r control message
+ 	rclcpp::Publisher<irob_msgs::msg::IrobCmdMsg>::SharedPtr pubIrobCmd;
+@@ -62,7 +63,7 @@ class NavAction : public BT::StatefulActionNode{
+ 	
+ 	NavAction(
+ 		const std::string &name,
+-        const BT::NodeConfiguration &config,
++        const BT::NodeConfig &config,
+ 		std::shared_ptr<NavBehaviorNode> node
+ 	);
+ 	
+diff --git a/package.xml b/package.xml
+index 521fefa..0730c06 100644
+--- a/package.xml
++++ b/package.xml
+@@ -10,6 +10,13 @@
+   <buildtool_depend>ament_cmake</buildtool_depend>
+   <buildtool_depend>ament_cmake_python</buildtool_depend>
+ 
++  <depend>rclcpp</depend>
++  <depend>nav_msgs</depend>
++  <depend>geometry_msgs</depend>
++  <depend>irob_msgs</depend>
++  <depend>behaviortree_cpp</depend>
++  <depend>ament_index_cpp</depend>
++
+   <export>
+     <build_type>ament_cmake</build_type>
+   </export>
+diff --git a/src/nav_behavior/nav_behavior.cpp b/src/nav_behavior/nav_behavior.cpp
+index bc0e1d0..55e9583 100644
+--- a/src/nav_behavior/nav_behavior.cpp
++++ b/src/nav_behavior/nav_behavior.cpp
+@@ -6,7 +6,7 @@ const std::string bt_xml_dir =
+ 
+ NavAction::NavAction(
+ 	const std::string &name,
+-	const BT::NodeConfiguration &config,
++	const BT::NodeConfig &config,
+ 	std::shared_ptr<NavBehaviorNode> node
+ 	) :
+ 	BT::StatefulActionNode(name, config),
+@@ -27,6 +27,12 @@ BT::NodeStatus NavAction::onStart(){
+ 		"Starting NavAction"
+ 	);
+ 	
++	// Forget any stale tracker status from a previous goal (D6.3 lite):
++	// "done" is only accepted after the tracker reported "starting".
++	node_instant_->sIrobStatMsg.clear();
++	node_instant_->bIrobStarted = false;
++	node_instant_->pubPathMessage.poses.clear();
++	
+ 	geometry_msgs::msg::PoseStamped		tempPose;
+ 	
+ 	tempPose.header.frame_id = "map";
+@@ -46,7 +52,7 @@ BT::NodeStatus NavAction::onStart(){
+ 	
+ 	RCLCPP_INFO(
+ 		node_instant_->get_logger(),
+-		"Publishing goal pose with %d points",
++		"Publishing goal pose with %zu points",
+ 		node_instant_->pubPathMessage.poses.size()
+ 	);
+ 	
+@@ -59,6 +65,10 @@ BT::NodeStatus NavAction::onStart(){
+ BT::NodeStatus NavAction::onRunning(){
+ 
+ 	if(node_instant_->sIrobStatMsg == "done"){
++		if(!node_instant_->bIrobStarted){
++			// stale "done" (no "starting" seen for this goal): ignore
++			return BT::NodeStatus::RUNNING;
++		}
+ 		// received status message with "done"
+ 		return BT::NodeStatus::SUCCESS;
+ 		
+@@ -136,7 +146,7 @@ void NavBehaviorNode::nav_setup(){
+ 	
+ 	timer = 
+ 			this->create_wall_timer(
+-				std::chrono::milliseconds(10),
++				std::chrono::milliseconds(50),
+ 				std::bind(
+ 					&NavBehaviorNode::nav_treeTick, 
+ 					this)
+@@ -150,6 +160,9 @@ void NavBehaviorNode::nav_setup(){
+ void NavBehaviorNode::nav_irobManeuv3rStatCallback(const irob_msgs::msg::IrobCmdMsg::SharedPtr irob_stat){
+ 	// Copy the irob status sting.
+ 	sIrobStatMsg = irob_stat->irobcmd;
++	if(sIrobStatMsg == "starting"){
++		bIrobStarted = true;
++	}
+ }
+ 
+ void NavBehaviorNode::nav_createBehaviorTree(){
+@@ -161,7 +174,7 @@ void NavBehaviorNode::nav_createBehaviorTree(){
+ 	);
+ 	
+ 	BT::NodeBuilder builder =
+-      [=](const std::string &name, const BT::NodeConfiguration &config)
++      [=](const std::string &name, const BT::NodeConfig &config)
+ 	  {
+ 		return std::make_unique<NavAction>(
+ 			name, 
+@@ -182,7 +195,7 @@ void NavBehaviorNode::nav_createBehaviorTree(){
+ }
+ 
+ void NavBehaviorNode::nav_treeTick(){
+-	BT::NodeStatus tree_status = nav_tree_.tickRoot();
++	BT::NodeStatus tree_status = nav_tree_.tickOnce();
+ 
+ 	if (tree_status == BT::NodeStatus::RUNNING){
+ 		return;

@@ -1,0 +1,13 @@
+--- a/robotclub_playground2026/CMakeLists.txt
++++ b/robotclub_playground2026/CMakeLists.txt
+@@ -2,6 +2,10 @@
+ project(robotclub_playground2026)
+ 
+ # Build type and flags come from the colcon command line (see docs/cpu_bottlenecks.md, section 12).
++# Default to Release only if the command line did not set a build type.
++if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
++  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
++endif()
+ set(CMAKE_CXX_STANDARD 17)
+ set(CMAKE_CXX_STANDARD_REQUIRED ON)
+ 

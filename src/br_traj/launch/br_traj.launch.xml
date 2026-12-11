@@ -1,0 +1,7 @@
+<!-- BR trajectory maker launcher -->
+<launch>
+	<arg name="br_traj_param_dir" default="$(find-pkg-share br_traj)/params/br_traj.yaml"/>
+	<node pkg="br_traj" exec="br_traj" name="br_traj" output="screen">
+		<param from="$(var br_traj_param_dir)"/>
+	</node>
+</launch>

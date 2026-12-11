@@ -1,0 +1,84 @@
+# BR web app settings. Edit and restart br_web_server, no rebuild needed with --symlink-install.
+
+# PIN asked by the app before it can control the robot. Change it to your own.
+pin: "123456"
+
+http_port: 8080        # the app: http://<robot ip>:8080
+bind: 0.0.0.0          # 127.0.0.1 = this computer only
+log_dir: ~/.ros/br_web
+bags_dir: ~/bags
+nice: 10               # the server lowers its own priority, the robot nodes come first
+match_mode: false      # true = the later Match page refuses test commands
+team: blue
+pbstream: ~/maps/br_field.pbstream   # frozen 3D map used by the localization profile
+rviz_config: ~/br_stack/ws/src/br_stack/br_launcher/rviz/br_demo.rviz   # used by the rviz profile
+
+# Startable groups of nodes. {name} fields are filled from the settings above.
+# requires: started first if not running; conflicts: stopped first; required_for_ready: checked on the Ready page.
+profiles:
+    robot:
+        title: Robot
+        description: Autonomy node, trajectory maker (br_robot.launch.xml)
+        command: ros2 launch br_autonomy br_robot.launch.xml team:={team}
+        required_for_ready: true
+        conflicts: [fake, match_gz, drive_gz]
+    fake:
+        title: Fake stack
+        description: Autonomy on fake hardware, no robot needed (br_fake.launch.xml)
+        command: ros2 launch br_autonomy br_fake.launch.xml team:={team}
+        conflicts: [robot, localization, match_gz, drive_gz]
+    localization:
+        title: Localization
+        description: Cartographer 3D localization on the frozen map
+        command: ros2 launch br_autonomy br_localization.launch.xml pbstream:={pbstream}
+        requires: [robot]
+        conflicts: [fake, match_gz, drive_gz]
+    record:
+        title: Record (rosbag)
+        description: Records the match topics to the bags folder (for the Replay page)
+        # fixed topic list: the regex form missed topics that came up after the recorder
+        command: mkdir -p {bags_dir} && exec ros2 bag record -o {bags_dir}/br-$(date +%Y%m%d-%H%M%S) /br/world /br/poses /br/planned_path /br/transfer_area /br/vision/sky_tops /tf /tf_static /irob_stat /path
+    rviz:
+        title: RViz view
+        description: Opens RViz with the robot, path and grid (window on this computer)
+        command: exec rviz2 -d {rviz_config}
+    gazebo:
+        title: Gazebo sim (2D lidar)
+        description: Field, robot, lidar and camera in Gazebo, shown in RViz
+        command: ros2 launch br_gz br_gz.launch.xml lidar_mode:=2d gui:=false rviz:=true
+        conflicts: [robot, fake, gazebo3d, match_gz, drive_gz]
+    gazebo3d:
+        title: Gazebo sim (3D lidar)
+        description: Same with the 16 line lidar, heavier on CPU
+        command: ros2 launch br_gz br_gz.launch.xml lidar_mode:=3d gui:=false rviz:=true
+        conflicts: [robot, fake, gazebo, match_gz, drive_gz]
+    match_gz:
+        title: Play match (Gazebo)
+        description: The BR autonomy plays a full 3 minute match on fake hardware, Gazebo shows it (needs 1500 MB RAM free)
+        command: ros2 launch br_gz br_match_gz.launch.xml team:={team} gui:=true rviz:=false
+        conflicts: [fake, robot, gazebo, gazebo3d, drive_gz]
+    drive_gz:
+        title: Play match (Gazebo, real drive)
+        description: The BR autonomy plays a full 3 minute match, the E12 tracker drives the Gazebo robot (ramp and tiers by terrain model, pick / place / climb stay fake, needs 1500 MB RAM free)
+        command: ros2 launch br_gz br_drive_gz.launch.xml team:={team} gui:=true rviz:=false
+        conflicts: [fake, robot, gazebo, gazebo3d, match_gz]
+    vision:
+        title: Camera / vision
+        description: Sky top colour and Transfer Area check from the camera image
+        command: ros2 launch br_vision br_vision.launch.xml
+
+# Drive page limits and the dead-man time (zero cmd_vel when no drive message arrives for this long)
+drive:
+    max_v: 0.5
+    max_w: 1.5
+    deadman_ms: 300
+
+zone: start_B          # start zone the Ready page compares the pose with (start_A, start_B, L1_retry)
+core_config_dir: ""    # br_core config for the field grids, empty = share/br_core/config
+
+# Topics measured for the Status page (only while it is open)
+topics: [/br/world, /br/poses, /br/planned_path, /tf, /cmd_vel]
+
+# Simulation page: br_sim jobs run at nice 19, one at a time
+sim_dir: ~/.ros/br_web/sim
+sim_threads: 2

@@ -1,0 +1,66 @@
+<!-- BR plays a full match on the fake hardware and Gazebo shows it (kinematic viewer, no wheel physics)
+	autonomy + planner + br_traj + fake tracker / mechanism (br_fake.launch.xml), fake TR, br_gz_bridge
+	gui:=true opens the gz window, rviz:=true opens RViz (robot box and blocks as markers, fallback view)
+	start_delay: seconds before the match starts, the gz world needs time to come up
+	time_scale > 1 runs the fake robot faster (tests), t_end is the match length in s -->
+<launch>
+	<arg name="team" default="blue"/>
+	<arg name="zone" default="1"/>
+	<arg name="gui" default="true"/>
+	<arg name="rviz" default="false"/>
+	<arg name="software_render" default="true"/>
+	<arg name="time_scale" default="1.0"/>
+	<arg name="t_end" default="180.0"/>
+	<arg name="start_delay" default="20.0"/>
+	<arg name="strategy" default=""/>
+	<arg name="rviz_config" default="$(find-pkg-share br_gz)/rviz/br_match_gz.rviz"/>
+
+	<!-- The included launch files set their own team, zone, rviz, gui values, keep ours first -->
+	<let name="my_team" value="$(var team)"/>
+	<let name="my_zone" value="$(var zone)"/>
+	<let name="my_rviz" value="$(var rviz)"/>
+	<let name="my_scale" value="$(var time_scale)"/>
+
+	<!-- World and robot model. viewer: no sensors, no bridges, no odom TF, nothing else moves the model -->
+	<include file="$(find-pkg-share br_gz)/launch/br_gz.launch.xml">
+		<arg name="viewer" value="true"/>
+		<arg name="lidar_mode" value="2d"/>
+		<arg name="team" value="$(var my_team)"/>
+		<arg name="zone" value="$(eval '&quot;A&quot; if &quot;$(var my_zone)&quot; == &quot;0&quot; else &quot;B&quot;')"/>
+		<arg name="gui" value="$(var gui)"/>
+		<arg name="rviz" value="false"/>
+		<arg name="software_render" value="$(var software_render)"/>
+		<arg name="static_map_odom" value="false"/>
+	</include>
+
+	<!-- Autonomy on the fake hardware, the wall clock is the time base here -->
+	<include file="$(find-pkg-share br_autonomy)/launch/br_fake.launch.xml">
+		<arg name="team" value="$(var my_team)"/>
+		<arg name="zone" value="$(var my_zone)"/>
+		<arg name="time_scale" value="$(var my_scale)"/>
+		<arg name="t_end" value="$(var t_end)"/>
+		<arg name="start_delay" value="$(var start_delay)"/>
+		<arg name="strategy" value="$(var strategy)"/>
+		<arg name="traj_impl" value="br"/>
+		<arg name="use_sim_time" value="false"/>
+	</include>
+
+	<group>
+		<push-ros-namespace namespace="br"/>
+		<node pkg="br_fake_hw" exec="fake_tr" name="fake_tr" output="screen">
+			<param name="time_scale" value="$(var my_scale)"/>
+		</node>
+	</group>
+
+	<node pkg="br_gz" exec="br_gz_bridge" name="br_gz_bridge" output="screen">
+		<param name="team" value="$(var my_team)" type="str"/>
+		<param name="markers" value="$(var my_rviz)"/>
+	</node>
+
+	<group if="$(var my_rviz)">
+		<node pkg="robot_state_publisher" exec="robot_state_publisher" name="field_state_publisher" namespace="field">
+			<param name="robot_description" type="str" value="$(command 'cat $(find-pkg-share br_gz)/urdf/field.urdf')"/>
+		</node>
+		<node pkg="rviz2" exec="rviz2" name="rviz2" args="-d $(var rviz_config)" output="screen"/>
+	</group>
+</launch>

@@ -1,0 +1,5 @@
+<!-- BR web app launcher (HTTP + WebSocket server and the web STOP node) -->
+<launch>
+	<arg name="br_web_config" default="$(find-pkg-share br_web)/config/web.yaml"/>
+	<node pkg="br_web" exec="br_web_server" name="br_web" output="screen" args="--config $(var br_web_config)"/>
+</launch>

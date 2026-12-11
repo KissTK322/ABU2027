@@ -1,0 +1,45 @@
+br_vision:
+    ros__parameters:
+        # Work mode, sky (tower tops and Transfer Area) or aruco (bench tests)
+        mode: "sky"
+        # false: do nothing when nobody subscribes
+        always_on: false
+        max_fps: 10.0
+
+        # Frames
+        map_frame_id: "map"
+        camera_frame_id: "camera_link"
+        optical_frame_id: "camera_optical_frame"
+        # No TF, then use the robot pose from /br/world and the mount below
+        use_tf: true
+        use_camera_info: true
+        # Empty: the field file of br_core
+        field_file: ""
+
+        # Camera mount on base_link, xyz in m, rpy in rad
+        # this is a guess, check on the robot (the tower tops are 0.9 m above the floor)
+        mount_xyz: [0.15, 0.0, 0.65]   # placeholder, real robot value not known yet (1.15 m above the floor)
+        mount_rpy: [0.0, 0.5236, 0.0]   # placeholder, real robot value not known yet (30 deg down)
+
+        # Colour (OpenCV hue 0..179)
+        red_h_max: 10
+        red_h_min2: 170
+        blue_h_min: 100
+        blue_h_max: 130
+        s_min: 90
+        v_min: 40
+        min_pixels: 20
+        min_frac: 0.25
+        other_ratio: 0.25
+        shrink: 0.8
+
+        # Transfer Area
+        min_blob_px: 40
+
+        # ArUco
+        aruco_marker_length: 0.10
+
+        # Debug image and rViz lines
+        debug_width: 320
+        debug_height: 180
+        fov_depth: 2.0

@@ -1,0 +1,119 @@
+--- a/wlr722z_ros2/CMakeLists.txt
++++ b/wlr722z_ros2/CMakeLists.txt
+@@ -1,9 +1,17 @@
+ cmake_minimum_required(VERSION 3.8)
+ project(wlr722z_ros2)
+ 
+-set(CMAKE_BUILD_TYPE "Release")
+-set(CMAKE_CXX_FLAGS "-std=c++17")
+-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -Wall -Wextra -Wpedantic -g")
++# Respect the command line (-DCMAKE_BUILD_TYPE=..., -DCMAKE_CXX_FLAGS=...); default to Release only if unset.
++if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
++  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
++endif()
++set(CMAKE_CXX_STANDARD 17)
++set(CMAKE_CXX_STANDARD_REQUIRED ON)
++# CMake's default CMAKE_CXX_FLAGS_RELEASE is "-O3 -DNDEBUG" (GCC/Clang), so Release gets -DNDEBUG and no -g.
++# Nothing here overrides flags given on the command line.
++if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
++  add_compile_options(-Wall -Wextra -Wpedantic)
++endif()
+ 
+ find_package(ament_cmake REQUIRED)
+ # ROS2 dependencies
+--- a/wlr722z_ros2/src/wlr_ros2.cpp
++++ b/wlr722z_ros2/src/wlr_ros2.cpp
+@@ -511,12 +511,18 @@
+ 			if(ret < 0){
+ 				// Non-EAGAIN error will throw an error
+ 				if(errno != EAGAIN){
+-					RCLCPP_ERROR(
++					RCLCPP_ERROR_THROTTLE(
+ 						this->get_logger(),
++						*this->get_clock(),
++						2000,
+ 						"Error reading header with code %d",
+ 						errno
+ 					);
+ 				}
++				// CPU fix: don't spin at 100% when the port is gone (USB reset etc.).
++				// EINTR is retried immediately, everything else backs off 10 ms.
++				if(errno != EINTR)
++					usleep(10000);
+ 				goto lWait;
+ 			}
+ 			
+--- /dev/null
++++ b/wlr722z_ros2/params/wlr722z_localize.lua
+@@ -0,0 +1,71 @@
++-- Pure localization on a frozen .pbstream map with the WLR-722Z, tuned for low CPU
++-- on a 4-core ARM SBC (Orange Pi 5 Pro / Raspberry Pi 4).
++-- Use with: -configuration_basename wlr722z_localize.lua  and  -load_state_filename <map>.pbstream
++-- (the mapping file wlr722z_mapping.lua is unchanged; this file only overrides after including it).
++-- See docs/cpu_bottlenecks.md sections 1, 2, 4 and docs/cpu_fixes_applied.md.
++
++include "wlr722z_mapping.lua"
++
++-- ---------------------------------------------------------------------------
++-- Threads: leave one core for the driver / ROS executors.
++-- ---------------------------------------------------------------------------
++MAP_BUILDER.num_background_threads = 3   -- mapping file: 2. Orange Pi 5 Pro (8 cores): 4-6 is fine.
++
++-- ---------------------------------------------------------------------------
++-- Local SLAM (runs inside the sensor callback = latency critical path)
++-- ---------------------------------------------------------------------------
++-- Mapping file has 500 iterations and 4 threads. 9600 pts/scan is a small problem; extra
++-- threads only add fan-out cost and fight with the background pool.
++TRAJECTORY_BUILDER_3D.ceres_scan_matcher.ceres_solver_options.max_num_iterations = 20
++TRAJECTORY_BUILDER_3D.ceres_scan_matcher.ceres_solver_options.num_threads = 1
++-- Points beyond 20 m are only down-weighted by the low-res grid; drop them early.
++TRAJECTORY_BUILDER_3D.max_range = 20.0
++-- New (local) submaps in localization: fewer, larger ones => fewer precomputation grids.
++TRAJECTORY_BUILDER_3D.submaps.num_range_data = 60
++
++-- Keep use_imu_based = true (inherited from the mapping file). This fork's "initial position via LUA"
++-- (TRAJECTORY_BUILDER_3D.initial_poses) is only consumed by ImuBasedPoseExtrapolator::InitializeWithImu,
++-- the constant-velocity extrapolator ignores it, so switching it off would lose the initial pose.
++-- Instead shrink the Ceres problem it solves per scan (default 5 s of poses/IMU).
++TRAJECTORY_BUILDER_3D.pose_extrapolator.use_imu_based = true
++TRAJECTORY_BUILDER_3D.pose_extrapolator.imu_based.pose_queue_duration = 2.0
++-- imu_based.solver_options.max_num_iterations stays at the upstream default (10).
++
++-- ---------------------------------------------------------------------------
++-- Backend (pose graph) with a frozen map
++-- ---------------------------------------------------------------------------
++-- Only keep the 3 newest local submaps of the live trajectory: bounds backend work.
++TRAJECTORY_BUILDER.pure_localization_trimmer = {
++  max_submaps_to_keep = 3,
++}
++
++-- Mapping file: 10 (and the upstream default of the Ceres solver thread count is 7!).
++POSE_GRAPH.optimize_every_n_nodes = 20
++POSE_GRAPH.optimization_problem.ceres_solver_options.num_threads = 2
++POSE_GRAPH.optimization_problem.ceres_solver_options.max_num_iterations = 30
++POSE_GRAPH.optimization_problem.log_solver_summary = false
++
++-- Constraint builder budget (3D branch-and-bound is the most expensive single operation).
++POSE_GRAPH.constraint_builder.sampling_ratio = 0.1
++POSE_GRAPH.constraint_builder.max_constraint_distance = 6.0
++POSE_GRAPH.constraint_builder.fast_correlative_scan_matcher_3d.linear_xy_search_window = 2.5
++POSE_GRAPH.constraint_builder.fast_correlative_scan_matcher_3d.angular_search_window = math.rad(10.)
++POSE_GRAPH.constraint_builder.ceres_scan_matcher_3d.ceres_solver_options.max_num_iterations = 20
++-- Mapping file re-triggers whole-submap global searches every 3 s; localization every 20 s.
++POSE_GRAPH.global_constraint_search_after_n_seconds = 20
++POSE_GRAPH.log_residual_histograms = false
++POSE_GRAPH.constraint_builder.log_matches = false
++-- NOTE: do NOT set optimize_every_n_nodes = 1 (as the 2D RCP localization files do): that runs a
++-- global optimisation for every node. min_score/global_localization_min_score are inherited (0.55);
++-- retune them if loop closures become too rare with the lower sampling_ratio.
++
++-- ---------------------------------------------------------------------------
++-- cartographer_ros publishers (options table): cost is O(nodes) per period with a loaded map
++-- ---------------------------------------------------------------------------
++options.trajectory_publish_period_sec = 0.5   -- mapping file: 40 ms (25 Hz) re-publishes all nodes
++options.submap_publish_period_sec     = 1.0   -- mapping file: 0.3
++options.pose_publish_period_sec       = 0.04  -- 25 Hz is enough for the 20 Hz maneuv3r tracker (mapping: 50 Hz)
++-- Set to false if nothing subscribes to /tracked_pose (saves a publisher at pose rate):
++options.publish_tracked_pose          = true
++
++return options

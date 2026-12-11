@@ -1,0 +1,10 @@
+fake_tr:
+    ros__parameters:
+        # Schedule, seconds after the match start (divided by time_scale)
+        first_delivery_s: 8.0
+        period_s: 12.0
+        time_scale: 1.0
+        earth_per_delivery: 1
+        sky_per_delivery: 1
+        max_stock: 6            # blocks in the Transfer Area at the same time
+        wait_match: true        # count from the first /br/world with match_time > 0

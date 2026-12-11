@@ -1,0 +1,41 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>br_autonomy</name>
+  <version>0.1.0</version>
+  <description>BR autonomy node (behavior tree on ROS, tier grids, localization client) and Transfer Area perception</description>
+  <maintainer email="tonklabaa2548@gmail.com">br</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>rclcpp</depend>
+  <depend>rclcpp_components</depend>
+  <depend>sensor_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>tf2</depend>
+  <depend>tf2_ros</depend>
+  <depend>br_interfaces</depend>
+  <depend>br_core</depend>
+  <depend>br_bt</depend>
+  <depend>nav_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>irob_msgs</depend>
+  <depend>rclcpp_action</depend>
+  <depend>ament_index_cpp</depend>
+  <!-- cartographer_ros_msgs is optional at build time (localization mode cartographer) -->
+  <exec_depend>br_fake_hw</exec_depend>
+  <exec_depend>br_traj</exec_depend>
+  <exec_depend>ros2launch</exec_depend>
+  <!-- traj_impl:=irob needs the E12 irob_trajectory_maker, only a test_depend here -->
+
+  <test_depend>ament_cmake_gtest</test_depend>
+  <!-- test_br_fake_irob skips itself if the E12 trajectory maker or its python deps are missing -->
+  <test_depend>irob_trajectory_maker</test_depend>
+  <test_depend>action_msgs</test_depend>
+  <test_depend>std_srvs</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

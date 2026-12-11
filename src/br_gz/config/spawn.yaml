@@ -1,0 +1,10 @@
+# Start poses of the BR in the field frame (map), from br_core/config/field_2027.yaml pois start_A / start_B.
+# The field file is written for Blue. Red is mirrored: (x, y, yaw) -> (-x, y, pi - yaw).
+# br_gz.launch.xml has the same numbers as defaults, test/smoke_test.sh checks that they match.
+spawn:
+    blue:
+        start_A: {x: 4.35, y: -5.15, yaw: 1.57079633}
+        start_B: {x: 5.15, y: -5.15, yaw: 1.57079633}
+    red:
+        start_A: {x: -4.35, y: -5.15, yaw: 1.57079633}
+        start_B: {x: -5.15, y: -5.15, yaw: 1.57079633}

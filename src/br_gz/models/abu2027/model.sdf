@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<!-- ABU Robocon 2027 field, mesh from robotclub_playground2026 models/abu2027 (cm, scale 0.01) -->
+<sdf version="1.9">
+  <model name="abu2027">
+    <static>true</static>
+    <link name="body">
+      <!-- Visual only. Collision is in the world file (floor and outer walls), the mesh is too heavy -->
+      <visual name="visual">
+        <geometry>
+          <mesh>
+            <uri>model://abu2027/meshes/ABU_Robocon_2027_Gamefield.obj</uri>
+            <scale>0.01 0.01 0.01</scale>
+          </mesh>
+        </geometry>
+      </visual>
+    </link>
+  </model>
+</sdf>

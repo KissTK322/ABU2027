@@ -1,0 +1,82 @@
+<!-- BR stack on fake hardware (autonomy node, trajectory maker, fake tracker, fake mechanism, fake start panel) in /br
+	team blue|red, zone 0 start_A, 1 start_B, 2 L1_retry (the fake nodes compute the start pose and tier from them)
+	time_scale speeds up the fake tracker and mechanism, tracker_speed in m/s before scaling, t_end is the match length
+	traj_impl irob: E12 irob_trajectory_maker.py, needs our patch docs/patches/iRob_bot_ros2.patch
+	(smooth param, yaw unwrap, lazy ccma import) or paths bend off the cell centres
+	smooth:=false avoids the ccma module, it is not installed here
+	traj_impl br (default): br_traj (C++)
+	Numbers for double parameters need a decimal point (time_scale:=4.0) -->
+<launch>
+	<arg name="team" default="blue"/>
+	<arg name="zone" default="1"/>
+	<arg name="time_scale" default="1.0"/>
+	<arg name="tracker_speed" default="1.0"/>
+	<arg name="tracker_start_delay" default="0.0"/>
+	<arg name="start_delay" default="1.0"/>
+	<arg name="t_end" default="180.0"/>
+	<arg name="strategy" default=""/>
+	<!-- fake_tracker false: another tracker publishes irob_stat and the map -> base_link TF (br_drive_gz) -->
+	<arg name="fake_tracker" default="true"/>
+	<!-- node that holds the `tier` parameter the fake mechanism reads and writes -->
+	<arg name="tier_node" default="fake_irob_tracker"/>
+	<arg name="match_mode" default="false"/>
+	<arg name="auto_start" default="true"/>
+	<arg name="use_sim_time" default="false"/>
+	<!-- localization_mode cartographer: the autonomy (re)starts the Cartographer trajectory at the zone pose, needs a running cartographer_node -->
+	<arg name="localization_mode" default="none"/>
+	<arg name="localization_dir" default=""/>
+	<arg name="localization_basename" default="br_localize_3d.lua"/>
+	<!-- br: same path as irob, less CPU, no patch needed (docs/trajectory_choice.md) -->
+	<arg name="traj_impl" default="br"/>
+	<arg name="params_file" default="$(find-pkg-share br_autonomy)/params/br_autonomy.yaml"/>
+
+	<group>
+		<push-ros-namespace namespace="br"/>
+
+		<node pkg="br_autonomy" exec="br_autonomy_node" name="br_autonomy_node" output="screen">
+			<param from="$(var params_file)"/>
+			<param name="team" value="$(var team)" type="str"/>
+			<param name="strategy" value="$(var strategy)" type="str"/>
+			<param name="t_end" value="$(var t_end)"/>
+			<param name="match_mode" value="$(var match_mode)"/>
+			<param name="localization.mode" value="$(var localization_mode)" type="str"/>
+			<param name="localization.configuration_directory" value="$(var localization_dir)" type="str"/>
+			<param name="localization.configuration_basename" value="$(var localization_basename)" type="str"/>
+			<param name="base_link_height" value="0.5"/>
+			<param name="use_sim_time" value="$(var use_sim_time)"/>
+		</node>
+
+		<node if="$(eval '&quot;$(var traj_impl)&quot; == &quot;br&quot;')" pkg="br_traj" exec="br_traj" name="br_traj" output="screen">
+			<param name="smooth" value="false"/>
+			<param name="frame_id" value="map"/>
+			<param name="use_sim_time" value="$(var use_sim_time)"/>
+		</node>
+		<node if="$(eval '&quot;$(var traj_impl)&quot; == &quot;irob&quot;')" pkg="irob_trajectory_maker" exec="irob_trajectory_maker.py" name="irob_trajectory_maker" output="screen">
+			<param name="smooth" value="false"/>
+			<param name="frame_id" value="map"/>
+			<param name="use_sim_time" value="$(var use_sim_time)"/>
+		</node>
+
+		<node if="$(var fake_tracker)" pkg="br_fake_hw" exec="fake_irob_tracker" name="fake_irob_tracker" output="screen">
+			<param name="team" value="$(var team)" type="str"/>
+			<param name="zone" value="$(var zone)"/>
+			<param name="speed" value="$(var tracker_speed)"/>
+			<param name="time_scale" value="$(var time_scale)"/>
+			<param name="start_delay_s" value="$(var tracker_start_delay)"/>
+			<param name="base_link_height" value="0.5"/>
+			<param name="use_sim_time" value="$(var use_sim_time)"/>
+		</node>
+		<node pkg="br_fake_hw" exec="fake_mechanism" name="fake_mechanism" output="screen">
+			<param name="zone" value="$(var zone)"/>
+			<param name="tracker_node" value="$(var tier_node)"/>
+			<param name="time_scale" value="$(var time_scale)"/>
+			<param name="use_sim_time" value="$(var use_sim_time)"/>
+		</node>
+		<node if="$(var auto_start)" pkg="br_fake_hw" exec="fake_start_panel" name="fake_start_panel" output="screen">
+			<param name="team" value="$(var team)" type="str"/>
+			<param name="zone" value="$(var zone)"/>
+			<param name="delay_s" value="$(var start_delay)"/>
+			<param name="use_sim_time" value="$(var use_sim_time)"/>
+		</node>
+	</group>
+</launch>

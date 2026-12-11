@@ -1,0 +1,264 @@
+diff --git a/irob_trajectory_maker/package.xml b/irob_trajectory_maker/package.xml
+index f91187d..f058a6d 100644
+--- a/irob_trajectory_maker/package.xml
++++ b/irob_trajectory_maker/package.xml
+@@ -15,6 +15,10 @@
+   <depend>geometry_msgs</depend>
+   <depend>irob_msgs</depend>
+   
++  <exec_depend>python3-numpy</exec_depend>
++  <exec_depend>python3-transforms3d</exec_depend>
++  <!-- 'ccma' is pip-only (pip install ccma); needed only with smooth:=true, imported lazily -->
++
+   <depend>pluginlib</depend>
+   <depend>rviz_common</depend>
+ 
+diff --git a/irob_trajectory_maker/src/irob_trajectory_maker.py b/irob_trajectory_maker/src/irob_trajectory_maker.py
+index b8d2057..5b0954f 100644
+--- a/irob_trajectory_maker/src/irob_trajectory_maker.py
++++ b/irob_trajectory_maker/src/irob_trajectory_maker.py
+@@ -14,10 +14,51 @@ from nav_msgs.msg import Path
+ from irob_msgs.msg import IrobCmdMsg
+ 
+ import numpy as np
+-from ccma import CCMA
++# NOTE: 'ccma' is pip-only and imported lazily, only when smoothing is enabled.
+ 
+ import os, sys, select
+ 
++def interpolate(poses_xyyaw, ppm=20, smooth=True, w_ma=300, w_cc=3):
++    """Pure path interpolation (no ROS).
++
++    poses_xyyaw: sequence of (x, y, yaw) waypoints (>= 2).
++    Returns a list of (x, y, yaw) tuples. Each segment contributes
++    round(dist * ppm) + 2 points (both end points included, so joints are
++    duplicated). The yaw sequence of the waypoints is unwrapped (np.unwrap) so
++    that a 3.1 -> -3.1 turn takes the short way; output yaws are therefore
++    continuous and may lie outside (-pi, pi].
++    With smooth=True the x/y of the dense path are filtered with CCMA
++    (lazy import) while the first and last point are pinned to the waypoints.
++    """
++    wps = [(float(p[0]), float(p[1]), float(p[2])) for p in poses_xyyaw]
++    if len(wps) < 2:
++        return list(wps)
++    yaws = np.unwrap([p[2] for p in wps])
++
++    out = []
++    for i in range(len(wps) - 1):
++        x0, y0 = wps[i][0], wps[i][1]
++        x1, y1 = wps[i + 1][0], wps[i + 1][1]
++        n = int(round(math.hypot(x1 - x0, y1 - y0) * ppm))
++        xs = np.linspace(x0, x1, n + 2)
++        ys = np.linspace(y0, y1, n + 2)
++        yw = np.linspace(yaws[i], yaws[i + 1], n + 2)
++        out.extend(zip(xs.tolist(), ys.tolist(), yw.tolist()))
++
++    if smooth:
++        from ccma import CCMA  # lazy: only required when smoothing is on
++        xy = CCMA(w_ma=w_ma, w_cc=w_cc).filter(
++            np.column_stack([[p[0] for p in out], [p[1] for p in out]]),
++            cc_mode=False)
++        xy = np.asarray(xy)
++        if len(xy) == len(out):
++            out = [(float(xy[k][0]), float(xy[k][1]), out[k][2])
++                   for k in range(len(out))]
++            out[0] = (wps[0][0], wps[0][1], out[0][2])
++            out[-1] = (wps[-1][0], wps[-1][1], out[-1][2])
++    return out
++
++
+ class PathInterpolator(Node):
+     def __init__(self):
+         super().__init__('iRob_trajectory_maker')
+@@ -59,10 +100,29 @@ class PathInterpolator(Node):
+         self.poseArray = Path()
+         self.linearPath_msg = Path()
+         self.smoothPath_msg = Path()
+-        self.linearPath_msg.header.frame_id = 'map'
+-        
+-        # Create an instant for CCMA path smoother
+-        self.ccma = CCMA(w_ma=300, w_cc=3)
++
++        # Parameters
++        self.declare_parameter('smooth', True)
++        self.declare_parameter('ccma_w_ma', 300)
++        self.declare_parameter('ccma_w_cc', 3)
++        self.declare_parameter('points_per_meter', 20)
++        self.declare_parameter('frame_id', 'map')
++        self.smooth = bool(self.get_parameter('smooth').value)
++        self.w_ma = int(self.get_parameter('ccma_w_ma').value)
++        self.w_cc = int(self.get_parameter('ccma_w_cc').value)
++        self.ppm = float(self.get_parameter('points_per_meter').value)
++        self.frame_id = str(self.get_parameter('frame_id').value)
++        self.linearPath_msg.header.frame_id = self.frame_id
++        self.smoothPath_msg.header.frame_id = self.frame_id
++
++        if self.smooth:
++            try:
++                import ccma  # noqa: F401  (fail early with a clear message)
++            except ImportError:
++                self.get_logger().error(
++                    "smooth:=true needs the pip package 'ccma' (pip install ccma). "
++                    "Run with smooth:=false to skip smoothing.")
++                raise
+ 
+         self.poseNumeber = 0
+         self.totalPosePoints = 0
+@@ -161,7 +221,7 @@ class PathInterpolator(Node):
+         """
+         self.get_logger().info('Received Waypoints')
+         if len(msg.poses) < 2:
+-            self.get_logge().error('Recieved waypoint less than two points!')
++            self.get_logger().error('Recieved waypoint less than two points!')
+             return
+             
+         # Copy poses to internal poses    
+@@ -232,117 +292,51 @@ class PathInterpolator(Node):
+     def pose_publishPreview(self):
+         self.linearPath_msg.header.stamp = self.get_clock().now().to_msg()
+         self.smoothPath_msg.header.stamp = self.linearPath_msg.header.stamp
++        self.smoothPath_msg.header.frame_id = self.frame_id
++        self.linearPath_msg.header.frame_id = self.frame_id
+         self.linearPreviewPub_.publish(self.linearPath_msg)
+         self.smoothPreviewPub_.publish(self.smoothPath_msg)
+         
++    def make_pose(self, x, y, yaw, stamp):
++        pose = PoseStamped()
++        pose.header.frame_id = self.frame_id
++        pose.header.stamp = stamp
++        pose.pose.position.x = float(x)
++        pose.pose.position.y = float(y)
++        pose.pose.position.z = 0.0
++        q = transforms3d.euler.euler2quat(0, 0, yaw, 'sxyz')
++        pose.pose.orientation.x = q[1]
++        pose.pose.orientation.y = q[2]
++        pose.pose.orientation.z = q[3]
++        pose.pose.orientation.w = q[0]
++        return pose
++
+     # Interpolate and connect each waypoints   
+     def pose_interpolatePoints(self):
++        self.linearPath_msg.poses.clear()
++        self.smoothPath_msg.poses.clear()
+         if len(self.poseArray.poses) < 2:
+-            self.linearPath_msg.poses.clear()
+-            self.smoothPath_msg.poses.clear()
+             self.linearPath_msg.header.stamp = self.get_clock().now().to_msg()
+             self.pose_publishPreview()
+             return
+-    
+-        # Clear previous poses
+-        self.linearPath_msg.poses.clear()
+-        self.smoothPath_msg.poses.clear()
+-    
+-        for i in range(len(self.poseArray.poses) - 1):
+-            current_point = (
+-                self.poseArray.poses[i].pose.position.x, 
+-                self.poseArray.poses[i].pose.position.y,
+-                self.quat_to_yaw(
+-                    self.poseArray.poses[i].pose.orientation.x,
+-                    self.poseArray.poses[i].pose.orientation.y,
+-                    self.poseArray.poses[i].pose.orientation.z,
+-                    self.poseArray.poses[i].pose.orientation.w
+-                )
+-                )
+-        
+-            next_point = (
+-                self.poseArray.poses[i+1].pose.position.x, 
+-                self.poseArray.poses[i+1].pose.position.y,
+-                self.quat_to_yaw(
+-                    self.poseArray.poses[i+1].pose.orientation.x,
+-                    self.poseArray.poses[i+1].pose.orientation.y,
+-                    self.poseArray.poses[i+1].pose.orientation.z,
+-                    self.poseArray.poses[i+1].pose.orientation.w
+-                )
+-                )
+-
+-            dist = self.euclideandistance(current_point, next_point)
+-
+-            num_points_per_length = round(dist * 20)
+ 
+-            interpolated_points = self.interpolate_points(current_point, next_point, num_points=num_points_per_length)
++        wps = [(p.pose.position.x, p.pose.position.y,
++                self.quat_to_yaw(p.pose.orientation.x, p.pose.orientation.y,
++                                 p.pose.orientation.z, p.pose.orientation.w))
++               for p in self.poseArray.poses]
++        stamp = self.get_clock().now().to_msg()
+ 
+-            for lPose in interpolated_points:
+-                pose = PoseStamped()
+-                pose.header.frame_id = 'map'
+-                pose.header.stamp = self.get_clock().now().to_msg()
+-                pose.pose.position.x = lPose[0]
+-                pose.pose.position.y = lPose[1]
+-                pose.pose.position.z = 0.0
+-                q = transforms3d.euler.euler2quat(0, 0, lPose[2], 'sxyz')
+-                pose.pose.orientation.x = q[1]
+-                pose.pose.orientation.y = q[2]
+-                pose.pose.orientation.z = q[3]
+-                pose.pose.orientation.w = q[0]
+-                self.linearPath_msg.poses.append(pose)
++        linear = interpolate(wps, self.ppm, False)
++        self.linearPath_msg.poses = [self.make_pose(x, y, yw, stamp) for x, y, yw in linear]
+ 
+-            print("Interpolated path length:", len(self.linearPath_msg.poses))
+-
+-        # Update the smooth path
+-        self.pose_generateSmoothPath()
+-    
+-    # Smooth the path between waypoints
+-    def pose_generateSmoothPath(self):
+-        x_list = []
+-        y_list = []
+-        for xy_point in self.linearPath_msg.poses:
+-            x_list.append(xy_point.pose.position.x)
+-            y_list.append(xy_point.pose.position.y)
+-
+-        smooth_path = self.ccma.filter(np.column_stack([x_list,y_list]), cc_mode=False)
+-        
+-        self.smoothPath_msg.poses.clear() # Clear all previous path before regenerating them
+-        self.smoothPath_msg.header.frame_id = 'map'
+-        
+-        # Insert initial point
+-        smoothPose = PoseStamped()
+-        smoothPose.header.frame_id = 'map'
+-        smoothPose.header.stamp = self.get_clock().now().to_msg()
+-        smoothPose.pose.position.x = self.linearPath_msg.poses[0].pose.position.x
+-        smoothPose.pose.position.y = self.linearPath_msg.poses[0].pose.position.y
+-        self.smoothPath_msg.poses.append(smoothPose)
+-
+-        for smooth_pose in smooth_path:
+-            smoothPose = PoseStamped()
+-            smoothPose.header.frame_id = 'map'
+-            smoothPose.header.stamp = self.get_clock().now().to_msg()
+-            smoothPose.pose.position.x = smooth_pose[0]
+-            smoothPose.pose.position.y = smooth_pose[1]
+-            self.smoothPath_msg.poses.append(smoothPose)
+-
+-        # Insert last point
+-        smoothPose.header.stamp = self.get_clock().now().to_msg()
+-        smoothPose.pose.position.x = self.linearPath_msg.poses[-1].pose.position.x
+-        smoothPose.pose.position.y = self.linearPath_msg.poses[-1].pose.position.y
+-        self.smoothPath_msg.poses.append(smoothPose)
+-
+-        # Copy YAW
+-        self.smoothPath_msg.poses[0].pose.orientation = self.linearPath_msg.poses[0].pose.orientation
+-
+-        for yaw_pose_idx in range(0, len(self.linearPath_msg.poses)):
+-            self.smoothPath_msg.poses[yaw_pose_idx+1].pose.orientation = self.linearPath_msg.poses[yaw_pose_idx].pose.orientation
+-
+-        self.smoothPath_msg.poses[-1].pose.orientation = self.linearPath_msg.poses[-1].pose.orientation
++        if self.smooth:
++            smooth = interpolate(wps, self.ppm, True, self.w_ma, self.w_cc)
++            self.smoothPath_msg.poses = [self.make_pose(x, y, yw, stamp) for x, y, yw in smooth]
++        else:
++            self.smoothPath_msg.poses = list(self.linearPath_msg.poses)
+ 
+         self.totalPosePoints = len(self.smoothPath_msg.poses)
+-        print("Smooth path length:", self.totalPosePoints)
+-        
+-        # Publish the updated review path
++        self.get_logger().debug("Interpolated path length: %d" % len(self.linearPath_msg.poses))
+         self.pose_publishPreview()
+ 
+     # Timer callback to update status to front end panel

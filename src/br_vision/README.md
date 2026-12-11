@@ -1,0 +1,58 @@
+# br_vision
+
+Camera node of the BR. It reads the colour facing up on the Sky block of each tower, counts the Earth and Sky blocks
+in the Transfer Area, and can find ArUco tags for bench tests. C++17, OpenCV 4.6 (`cv::aruco`), cv_bridge and
+image_transport. The detectors (`camera_model`, `colour_detector`, `sky_top_checker`, `aruco_detector`) are plain C++
+without ROS, the tests draw fake images with OpenCV. Design is in `docs/design_vision.md`.
+
+How it looks: the tower spots come from `/br/world` and the field file of br_core. For each spot with a Sky block on
+top, the top face is projected into the image with the camera model and the colour is read only inside that polygon
+(HSV, red has two hue ranges). Not enough pixels or red and blue mixed gives `unknown`. The Transfer Area box is
+projected the same way, colour blobs are found there, and the size of a blob at its distance says 350 mm Earth or
+200 mm Sky. The camera pose is the TF `map -> camera_link`, or (no TF) the robot pose from `/br/world` plus the
+mount in the yaml. A top face is only seen from above, so the camera must be higher than the top of the tower.
+
+Build :
+```
+colcon build --packages-up-to br_vision
+```
+Run :
+```
+ros2 launch br_vision br_vision.launch.xml image_topic:=/camera/image_raw camera_info_topic:=/camera/camera_info
+```
+
+## Related ROS topics
+### Subscribed topics
+- ```image_raw``` ```sensor_msgs::msg::Image``` camera image, SensorDataQoS, raw transport. 640x360 at 10 fps is enough.
+- ```camera_info``` ```sensor_msgs::msg::CameraInfo``` first message replaces the yaml calibration (scaled to the image size).
+- ```/br/world``` ```br_interfaces::msg::WorldState``` tower heights and robot pose. Reliable, transient_local.
+- TF ```map -> camera_link``` (ROS camera frame, x forward).
+### Published topics
+- ```/br/vision/sky_tops``` ```br_interfaces::msg::SkyTopArray``` colour (unknown, red, blue) and confidence of each tower top in the view. One message per processed frame.
+- ```/br/vision/transfer``` ```br_interfaces::msg::TransferAreaState``` blocks counted by colour blobs. Only when the box is in the view and somebody subscribes.
+- ```/br/vision/debug_image``` ```sensor_msgs::msg::Image``` 320x180 with the polygons, only when somebody subscribes.
+- ```/br/vision/camera_fov``` ```visualization_msgs::msg::Marker``` view lines for rViz.
+- ```/br/vision/aruco``` ```geometry_msgs::msg::PoseArray``` and ```/br/vision/aruco_ids``` ```std_msgs::msg::Int32MultiArray``` only in ```mode: aruco```, poses in the optical frame.
+
+The node does nothing when nobody subscribes (set ```always_on``` to change that) and skips frames faster than ```max_fps```.
+
+## Parameter .yaml configurations
+- ```mode``` ```sky``` or ```aruco```. ```always_on``` ```max_fps``` work control.
+- ```map_frame_id``` ```camera_frame_id``` ```optical_frame_id``` ```use_tf``` ```field_file``` frames and data. ```use_tf: false``` forces the world pose and mount.
+- ```mount_xyz``` ```mount_rpy``` camera on base_link. A guess, check on the robot. The default is 0.65 m above base_link (1.15 m above the floor, 30 deg down, placeholder), higher than a complete tower (0.9 m above the tier).
+- ```camera_*``` calibration of the C270 at 1280x720 (`params/camera_c270_1280x720.yaml`), scaled in code to the real image size.
+- ```red_h_max``` ```red_h_min2``` ```blue_h_min``` ```blue_h_max``` ```s_min``` ```v_min``` HSV thresholds. ```min_pixels``` ```min_frac``` ```other_ratio``` ```shrink``` decision rule.
+- ```min_blob_px``` Transfer Area blob size. ```aruco_marker_length``` black square side in m. ```debug_width``` ```debug_height``` ```fov_depth```.
+
+## Tests
+`colcon test --packages-select br_vision`. Synthetic images: red and blue tops in perspective, 4 distances, 3 angles,
+5 light settings, blur and noise (colour correct and never a confident wrong colour), half hidden tops, projection
+against the camera matrix, a rendered ArUco tag (pose within 1 cm and 1 deg), the Transfer Area count, the frame time
+(asserted only in Release) and a node test with images in and `sky_tops` out. `test/synthetic_image_pub.cpp` is a
+fake camera at 10 fps for measuring the CPU of the node.
+
+# TODO
+- Real block colours under venue light, the thresholds are only checked on drawn images.
+- A tower hidden behind another tower is not detected. br_autonomy votes over several frames to cover this.
+- Gazebo camera and `br_fake_camera` (design_vision.md, Sim) are not done.
+- Lens distortion of the C270 calibration is large at the image edge, keep the towers near the middle.

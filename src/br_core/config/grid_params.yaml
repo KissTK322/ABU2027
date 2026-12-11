@@ -1,0 +1,23 @@
+# Grid generation parameters (design D3.2). Read by the T4 GridBuilder / br_grid_tool.
+# Each tier is gridded independently; origin = lower-left corner of cell (0,0) for the BLUE field
+# (for Red the builder derives the origin from the mirrored tier region, e.g. L1 x origin -4.0).
+# Every value is a design choice (src D), not from the rulebook: verified false.
+grid_params:
+  version: 1
+  resolution: 0.25        # m; gives 2 usable lanes on the 1.5 m Blue L1 strip
+  # Planner clearance = robot_radius + safety_margin (circle, GridParams::footprintRadius), see docs/footprint.md.
+  # PLACEHOLDER until the real BR size is known: 0.70 m square, the biggest legal start size
+  # (rule: 700 mm) and it still reaches L1/L2. The grid model works up to radius 0.40,
+  # see docs/footprint.md
+  robot_radius: 0.35      # m, inscribed radius of the square footprint
+  safety_margin: 0.05     # m
+  # Single source for other packages: square footprint, width = 2 * robot_radius (br_gz box size W = footprint_width).
+  footprint_width: 0.70   # m, PLACEHOLDER square W x W, keep equal to 2 * robot_radius (test_footprint checks it)
+  tiers:
+    ground: {origin: [-5.5, -5.5], size: [44, 44], src: D, verified: false}
+    L1:     {origin: [-3.0, -3.0], size: [28, 24], src: D, verified: false}   # includes the Blue Transfer Area x 3..4
+    L2:     {origin: [-1.5, -1.5], size: [12, 12], src: D, verified: false}
+  provenance:
+    resolution: {src: D, verified: false}
+    robot_radius: {src: D, verified: false}
+    safety_margin: {src: D, verified: false}

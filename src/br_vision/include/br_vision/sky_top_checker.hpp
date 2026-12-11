@@ -1,0 +1,83 @@
+// BR vision sky top checker, project the top face of a tower, then read the colour
+// Robot Club KMITL (RB27) BR team
+#ifndef BR_VISION_SKY_TOP_CHECKER_HPP
+#define BR_VISION_SKY_TOP_CHECKER_HPP
+
+#include <array>
+#include <string>
+#include <vector>
+
+#include <opencv2/core.hpp>
+
+#include "br_vision/camera_model.hpp"
+#include "br_vision/colour_detector.hpp"
+
+namespace br_vision{
+
+// Top face of a tower, centre in the map frame (square, axis aligned)
+struct TowerTop{
+	std::string spot_id;
+	double x = 0.0, y = 0.0, z = 0.0;
+	double size = 0.2;
+};
+
+struct SkyTopResult{
+	std::string spot_id;
+	Colour colour = Colour::Unknown;
+	float confidence = 0.0f;
+	std::array<cv::Point2f, 4> poly;
+};
+
+// Transfer Area box in the map frame, floor at z
+struct TransferBox{
+	double min_x = 3.0, max_x = 4.0, min_y = -1.8, max_y = -0.8;
+	double z = 0.6;
+	double earth_size = 0.35, sky_size = 0.2;
+};
+
+struct TransferBlock{
+	bool sky = false;
+	Colour colour = Colour::Unknown;
+	cv::Point2f centre;
+};
+
+struct TransferResult{
+	bool in_view = false;
+	int n_earth = 0, n_sky = 0;
+	float confidence = 0.0f;
+	std::vector<TransferBlock> blocks;
+};
+
+struct CheckerParams{
+	double min_top_clearance = 0.02; // camera must be this much above the top face
+	double edge_margin = 1.0;        // pixels
+	int min_blob_px = 40;
+};
+
+class SkyTopChecker{
+	public:
+
+	SkyTopChecker(const CameraModel& cam, const ColourParams& colour, const CheckerParams& params = CheckerParams());
+
+	void setCamera(const CameraModel& cam);
+	const CameraModel& camera() const { return cam_; }
+
+	// Corners of the top face in pixels, false if the top is not fully inside the view
+	bool topPolygon(const Pose3& mapFromCam, const TowerTop& top, std::array<cv::Point2f, 4>& poly) const;
+
+	// One result for each tower that is inside the view
+	void check(const cv::Mat& bgr, const Pose3& mapFromCam, const std::vector<TowerTop>& tops, std::vector<SkyTopResult>& out);
+
+	TransferResult checkTransfer(const cv::Mat& bgr, const Pose3& mapFromCam, const TransferBox& box);
+
+	private:
+
+	CameraModel cam_;
+	ColourDetector colour_;
+	CheckerParams params_;
+	cv::Mat blobMask_, blobLabels_, blobStats_, blobCentroids_;
+};
+
+}
+
+#endif

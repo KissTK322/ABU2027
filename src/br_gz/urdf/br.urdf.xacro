@@ -1,0 +1,272 @@
+<?xml version="1.0"?>
+<!-- Builder Robot for Gazebo Harmonic: box W x W, holonomic (VelocityControl), lidar 2d or 3d, imu, camera -->
+<robot name="br" xmlns:xacro="http://www.ros.org/wiki/xacro">
+	<!-- footprint_width: grid_params.yaml footprint_width of br_core (0.70 placeholder) -->
+	<xacro:arg name="footprint_width" default="0.70"/>
+	<xacro:arg name="body_height" default="0.4"/>
+	<!-- base_link is the lidar head (like the real robot), this height is above the floor -->
+	<xacro:arg name="base_link_height" default="0.5"/>
+	<xacro:arg name="lidar_mode" default="2d"/>
+	<!-- viewer true: no collision, no velocity control, no odometry, no sensors (match_gz mode moves the model by set_pose) -->
+	<xacro:arg name="viewer" default="false"/>
+	<xacro:property name="viewer" value="${'$(arg viewer)' == 'true'}"/>
+	<xacro:arg name="camera_params" default="$(find br_gz)/config/camera.yaml"/>
+	<!-- camera false: no camera sensor (the camera is most of the CPU of the gz server on a PC without a GPU) -->
+	<xacro:arg name="camera" default="true"/>
+
+	<xacro:property name="W" value="$(arg footprint_width)"/>
+	<xacro:property name="H" value="$(arg body_height)"/>
+	<xacro:property name="Z" value="$(arg base_link_height)"/>
+	<xacro:property name="gap" value="0.02"/> <!-- body bottom above the floor -->
+	<xacro:property name="mass" value="15.0"/>
+	<xacro:property name="cam" value="${xacro.load_yaml('$(arg camera_params)')['camera']}"/>
+	<xacro:property name="cam_w" value="${cam['width']}"/>
+	<xacro:property name="cam_h" value="${cam['height']}"/>
+	<!-- horizontal fov from the calibrated fx scaled to the sim image -->
+	<xacro:property name="cam_fx" value="${cam['fx'] * cam['width'] / cam['calib_width']}"/>
+	<xacro:property name="cam_hfov" value="${2.0 * atan(cam['width'] / 2.0 / cam_fx)}"/>
+	<xacro:property name="cam_xyz" value="${cam['mount_xyz'][0]} ${cam['mount_xyz'][1]} ${cam['mount_xyz'][2]}"/>
+	<xacro:property name="cam_rpy" value="${cam['mount_rpy'][0]} ${cam['mount_rpy'][1]} ${cam['mount_rpy'][2]}"/>
+
+	<!-- Body, the box is below base_link -->
+	<link name="base_link"/>
+
+	<link name="chassis">
+		<inertial>
+			<origin xyz="0 0 ${gap + H / 2.0 - Z}" rpy="0 0 0"/>
+			<mass value="${mass}"/>
+			<inertia
+				ixx="${mass * (W * W + H * H) / 12.0}" ixy="0" ixz="0"
+				iyy="${mass * (W * W + H * H) / 12.0}" iyz="0"
+				izz="${mass * 2.0 * W * W / 12.0}"/>
+		</inertial>
+		<visual>
+			<origin xyz="0 0 ${gap + H / 2.0 - Z}" rpy="0 0 0"/>
+			<geometry>
+				<box size="${W} ${W} ${H}"/>
+			</geometry>
+			<material name="body_grey">
+				<color rgba="0.55 0.58 0.62 1.0"/>
+			</material>
+		</visual>
+		<xacro:unless value="${viewer}">
+		<collision>
+			<origin xyz="0 0 ${gap + H / 2.0 - Z}" rpy="0 0 0"/>
+			<geometry>
+				<box size="${W} ${W} ${H}"/>
+			</geometry>
+		</collision>
+		</xacro:unless>
+		<!-- Mast from the body to the lidar head -->
+		<visual>
+			<origin xyz="0 0 ${(gap + H - Z - 0.03) / 2.0}" rpy="0 0 0"/>
+			<geometry>
+				<cylinder radius="0.02" length="${Z - gap - H - 0.03}"/>
+			</geometry>
+			<material name="mast_black">
+				<color rgba="0.1 0.1 0.1 1.0"/>
+			</material>
+		</visual>
+	</link>
+	<joint name="chassis_joint" type="fixed">
+		<parent link="base_link"/>
+		<child link="chassis"/>
+		<origin xyz="0 0 0" rpy="0 0 0"/>
+	</joint>
+
+	<link name="lidar_link">
+		<inertial>
+			<mass value="0.1"/>
+			<inertia ixx="0.0001" ixy="0" ixz="0" iyy="0.0001" iyz="0" izz="0.0001"/>
+		</inertial>
+		<visual>
+			<origin xyz="0 0 -0.05" rpy="0 0 0"/>
+			<geometry>
+				<cylinder radius="0.04" length="0.04"/>
+			</geometry>
+			<material name="lidar_black">
+				<color rgba="0.1 0.1 0.1 1.0"/>
+			</material>
+		</visual>
+	</link>
+	<joint name="lidar_joint" type="fixed">
+		<parent link="base_link"/>
+		<child link="lidar_link"/>
+		<origin xyz="0 0 0" rpy="0 0 0"/>
+	</joint>
+
+	<link name="imu_link">
+		<inertial>
+			<mass value="0.01"/>
+			<inertia ixx="0.00001" ixy="0" ixz="0" iyy="0.00001" iyz="0" izz="0.00001"/>
+		</inertial>
+	</link>
+	<joint name="imu_joint" type="fixed">
+		<parent link="base_link"/>
+		<child link="imu_link"/>
+		<origin xyz="0 0 0" rpy="0 0 0"/>
+	</joint>
+
+	<link name="camera_link">
+		<inertial>
+			<mass value="0.05"/>
+			<inertia ixx="0.00001" ixy="0" ixz="0" iyy="0.00001" iyz="0" izz="0.00001"/>
+		</inertial>
+		<visual>
+			<origin xyz="-0.03 0 0" rpy="0 0 0"/>
+			<geometry>
+				<box size="0.04 0.08 0.03"/>
+			</geometry>
+			<material name="cam_black">
+				<color rgba="0.05 0.05 0.05 1.0"/>
+			</material>
+		</visual>
+	</link>
+	<joint name="camera_joint" type="fixed">
+		<parent link="base_link"/>
+		<child link="camera_link"/>
+		<origin xyz="${cam_xyz}" rpy="${cam_rpy}"/>
+	</joint>
+
+	<!-- Camera optical frame, z forward (same frame the vision node uses) -->
+	<link name="camera_optical_frame"/>
+	<joint name="camera_optical_joint" type="fixed">
+		<parent link="camera_link"/>
+		<child link="camera_optical_frame"/>
+		<origin xyz="0 0 0" rpy="-1.5707963 0 -1.5707963"/>
+	</joint>
+
+	<gazebo reference="chassis">
+		<gravity>false</gravity>
+	</gazebo>
+
+	<xacro:unless value="${viewer}">
+	<!-- cmd_vel (body frame) -> base velocity, like planar_move of the E12 sim -->
+	<gazebo>
+		<plugin filename="gz-sim-velocity-control-system" name="gz::sim::systems::VelocityControl">
+			<topic>/model/br/cmd_vel</topic>
+		</plugin>
+		<plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
+			<odom_frame>odom</odom_frame>
+			<robot_base_frame>base_link</robot_base_frame>
+			<odom_publish_frequency>50</odom_publish_frequency>
+			<odom_topic>/model/br/odometry</odom_topic>
+			<tf_topic>/model/br/tf</tf_topic>
+			<dimensions>3</dimensions>
+		</plugin>
+	</gazebo>
+
+	</xacro:unless>
+
+	<xacro:unless value="${viewer}">
+	<gazebo reference="imu_link">
+		<sensor name="imu" type="imu">
+			<always_on>true</always_on>
+			<update_rate>100</update_rate>
+			<topic>/br/imu</topic>
+			<gz_frame_id>imu_link</gz_frame_id>
+			<imu>
+				<angular_velocity>
+					<x><noise type="gaussian"><mean>0.0</mean><stddev>0.0002</stddev></noise></x>
+					<y><noise type="gaussian"><mean>0.0</mean><stddev>0.0002</stddev></noise></y>
+					<z><noise type="gaussian"><mean>0.0</mean><stddev>0.0002</stddev></noise></z>
+				</angular_velocity>
+				<linear_acceleration>
+					<x><noise type="gaussian"><mean>0.0</mean><stddev>0.01</stddev></noise></x>
+					<y><noise type="gaussian"><mean>0.0</mean><stddev>0.01</stddev></noise></y>
+					<z><noise type="gaussian"><mean>0.0</mean><stddev>0.01</stddev></noise></z>
+				</linear_acceleration>
+			</imu>
+		</sensor>
+	</gazebo>
+
+	<xacro:if value="${'$(arg lidar_mode)' == '2d'}">
+		<!-- Like the E12 sim: one LaserScan lidar -->
+		<gazebo reference="lidar_link">
+			<sensor name="lidar" type="gpu_lidar">
+				<always_on>true</always_on>
+				<update_rate>10</update_rate>
+				<topic>/br/scan</topic>
+				<gz_frame_id>lidar_link</gz_frame_id>
+				<lidar>
+					<scan>
+						<horizontal>
+							<samples>360</samples>
+							<min_angle>-3.14159</min_angle>
+							<max_angle>3.14159</max_angle>
+						</horizontal>
+					</scan>
+					<range>
+						<min>0.1</min>
+						<max>15.0</max>
+						<resolution>0.015</resolution>
+					</range>
+					<noise>
+						<type>gaussian</type>
+						<mean>0.0</mean>
+						<stddev>0.02</stddev>
+					</noise>
+				</lidar>
+			</sensor>
+		</gazebo>
+	</xacro:if>
+	<xacro:if value="${'$(arg lidar_mode)' == '3d'}">
+		<!-- WLR-722Z like: 16 beams, -15 .. +15 deg, 10 Hz, fewer horizontal samples than the real one -->
+		<gazebo reference="lidar_link">
+			<sensor name="lidar" type="gpu_lidar">
+				<always_on>true</always_on>
+				<update_rate>10</update_rate>
+				<topic>/br/scan</topic>
+				<gz_frame_id>lidar_link</gz_frame_id>
+				<lidar>
+					<scan>
+						<horizontal>
+							<samples>360</samples>
+							<min_angle>-3.14159</min_angle>
+							<max_angle>3.14159</max_angle>
+						</horizontal>
+						<vertical>
+							<samples>16</samples>
+							<min_angle>-0.261799</min_angle>
+							<max_angle>0.261799</max_angle>
+						</vertical>
+					</scan>
+					<range>
+						<min>0.3</min>
+						<max>30.0</max>
+						<resolution>0.01</resolution>
+					</range>
+					<noise>
+						<type>gaussian</type>
+						<mean>0.0</mean>
+						<stddev>0.01</stddev>
+					</noise>
+				</lidar>
+			</sensor>
+		</gazebo>
+	</xacro:if>
+
+	<xacro:if value="${'$(arg camera)' == 'true'}">
+	<gazebo reference="camera_link">
+		<sensor name="camera" type="camera">
+			<always_on>true</always_on>
+			<update_rate>${cam['rate']}</update_rate>
+			<topic>/br/camera/image</topic>
+			<gz_frame_id>camera_optical_frame</gz_frame_id>
+			<camera>
+				<horizontal_fov>${cam_hfov}</horizontal_fov>
+				<image>
+					<width>${cam_w}</width>
+					<height>${cam_h}</height>
+					<format>R8G8B8</format>
+				</image>
+				<clip>
+					<near>${cam['near']}</near>
+					<far>${cam['far']}</far>
+				</clip>
+			</camera>
+		</sensor>
+	</gazebo>
+	</xacro:if>
+	</xacro:unless>
+</robot>

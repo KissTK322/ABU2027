@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#16222a">
+  <title>BR Control</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">BR <span class="host" id="host"></span></div>
+    <div class="chips">
+      <span class="chip" id="chip-app" title="Web server">APP</span>
+      <span class="chip" id="chip-ws" title="Live updates (WebSocket)">LIVE</span>
+    </div>
+    <button class="estop" id="estop" aria-label="Web stop">STOP</button>
+  </header>
+  <div class="stop-note">Web STOP is not the hardware E-STOP. Always keep the red button on the robot within reach.</div>
+
+  <div class="banner" id="estop-banner" hidden>Web STOP is on: zero speed is sent and the autonomy is frozen. Tap RELEASE to continue.</div>
+
+  <main>
+    <!-- READY -->
+    <section class="page" id="page-ready" hidden>
+      <div class="card">
+        <h2>Ready to play? <span class="muted small" id="ready-time"></span></h2>
+        <p class="ready-banner" id="ready-banner">Checking...</p>
+        <ul class="ready-list" id="ready-list"></ul>
+        <p class="muted small">Updates every second while this page is open. Nothing is started or moved from here.</p>
+      </div>
+    </section>
+
+    <!-- STATUS -->
+    <section class="page" id="page-status">
+      <div class="grid" id="sys-cards"></div>
+      <h2>Topics</h2>
+      <table class="table" id="topic-table"><tbody></tbody></table>
+      <h2>Modes running <span class="muted" id="node-count"></span></h2>
+      <div class="nodes" id="node-list"></div>
+    </section>
+
+    <!-- LAUNCH -->
+    <section class="page" id="page-launch" hidden>
+      <div class="row-between">
+        <h2>Modes</h2>
+        <button class="btn" id="stop-all">Stop all</button>
+      </div>
+      <div class="cards" id="profile-cards"></div>
+    </section>
+
+    <!-- placeholders, filled by the next updates (WB2 to WB4) -->
+    <section class="page" id="page-drive" hidden>
+      <div class="card">
+        <h2>Drive <span class="muted small" id="drive-state"></span></h2>
+        <p class="muted small">Hold a pad or W/S (forward/back), A/D (left/right), Q/E (turn). The robot stops when you let go. Web STOP overrides.</p>
+        <div class="drive-speed">
+          <label for="drive-scale">Speed</label>
+          <input type="range" id="drive-scale" min="20" max="100" value="50">
+          <span id="drive-scale-val" class="small">50%</span>
+        </div>
+        <div class="pads">
+          <div class="pad" id="pad-move"><div class="knob" id="knob-move"></div><span class="pad-label">move</span></div>
+          <div class="pad pad-turn" id="pad-turn"><div class="knob" id="knob-turn"></div><span class="pad-label">turn</span></div>
+        </div>
+        <p class="small" id="drive-cmd">vx 0.00 vy 0.00 wz 0.00</p>
+      </div>
+    </section>
+    <section class="page" id="page-match" hidden>
+      <div class="card">
+        <div class="match-head">
+          <div><span class="k">Clock</span> <b id="m-clock">0:00.0</b></div>
+          <div><span class="k">Score</span> <b id="m-score">0</b></div>
+          <div><span class="k">Mandate</span> <b id="m-mandate">-</b></div>
+          <div><span class="k">Mustika</span> <b id="m-mustika">-</b></div>
+          <div><span class="k">Carry</span> <b id="m-carry">-</b></div>
+          <div><span class="k">Transfer</span> <b id="m-transfer">-</b></div>
+        </div>
+        <canvas id="match-canvas" aria-label="Field, three tiers"></canvas>
+        <p class="small"><span class="k">Task</span> <b id="m-task">-</b></p>
+        <p class="small muted" id="m-why"></p>
+        <div class="match-buttons">
+          <select id="m-team" aria-label="Team"><option value="blue">Blue</option><option value="red">Red</option></select>
+          <select id="m-zone" aria-label="Start zone"><option value="start_A">Start A</option><option value="start_B">Start B</option></select>
+          <button class="btn primary" id="m-start">Start</button>
+          <button class="btn" id="m-retry">Retry (L1)</button>
+          <button class="btn danger" id="m-freeze">Freeze</button>
+        </div>
+        <p class="small muted" id="m-msg"></p>
+        <form id="m-fact-form" class="fact" hidden>
+          <label class="small muted" for="m-fact">Test only: set a world fact (YAML)</label>
+          <textarea id="m-fact" rows="2" spellcheck="false" placeholder="spot: {id: L1_sh_S, height: 1, layer_type: [1,0,0]}"></textarea>
+          <button class="btn" type="submit">Send fact</button>
+        </form>
+      </div>
+    </section>
+    <section class="page" id="page-sim" hidden>
+      <div class="card">
+        <h2>Run a simulation</h2>
+        <form id="sim-form" class="sim-form">
+          <label>Scenario <select id="sim-scenario"></select></label>
+          <label>Strategy <select id="sim-strategy"></select></label>
+          <label>Engine <select id="sim-engine"></select></label>
+          <label>Depth <input id="sim-depth" type="number" min="0" max="8" placeholder="default"></label>
+          <label>Runs <input id="sim-runs" type="number" min="1" max="2000" value="200"></label>
+          <label>Seed <input id="sim-seed" type="number" min="0" max="4294967295" value="1"></label>
+          <label>Sweep key <select id="sim-key"></select></label>
+          <label>From <input id="sim-from" type="number" step="any"></label>
+          <label>To <input id="sim-to" type="number" step="any"></label>
+          <label>Step <input id="sim-step" type="number" step="any"></label>
+          <div class="sim-actions">
+            <button class="btn primary" type="submit">Run</button>
+            <button class="btn danger" type="button" id="sim-stop">Stop running job</button>
+          </div>
+        </form>
+        <p class="error" id="sim-msg"></p>
+        <p class="muted small">Jobs run one at a time at the lowest CPU priority. Pick up to 3 finished jobs with Compare.</p>
+      </div>
+      <h2>Jobs</h2>
+      <div class="sim-scroll"><table class="table sim-table" id="sim-jobs"><tbody></tbody></table></div>
+      <div id="sim-result" hidden>
+        <h2>Result</h2>
+        <div class="sim-scroll"><table class="table sim-table" id="sim-cmp"></table></div>
+        <div class="sim-charts" id="sim-charts"></div>
+        <h2>Timeline of run 1 <span class="muted small" id="sim-tl-title"></span></h2>
+        <div class="sim-scroll sim-tl"><table class="table sim-table" id="sim-tl"></table></div>
+      </div>
+    </section>
+    <section class="page" id="page-replay" hidden>
+      <div class="card">
+        <h2>Replay</h2>
+        <div class="rp-bags">
+          <select id="rp-bag" aria-label="Recorded match"></select>
+          <button class="btn primary" id="rp-open">Open</button>
+        </div>
+        <p class="small muted" id="rp-msg"></p>
+        <p class="small muted" id="rp-empty">Pick a recorded match and press Convert, then Open. The conversion is refused while the Fake or Robot mode runs.</p>
+      </div>
+      <div id="rp-view" hidden>
+        <div class="card">
+          <div class="match-head">
+            <div><span class="k">Replay</span> <b id="rp-clock">0:00 / 0:00</b></div>
+            <div><span class="k">Match clock</span> <b id="rp-match">-</b></div>
+            <div><span class="k">Score</span> <b id="rp-score">0</b></div>
+            <div><span class="k">Carry</span> <b id="rp-carry">-</b></div>
+            <div><span class="k">Transfer</span> <b id="rp-transfer">-</b></div>
+            <div><span class="k">Mustika</span> <b id="rp-mustika">-</b></div>
+          </div>
+          <div class="rp-stage" id="rp-stage">
+            <div class="rp-fail" id="rp-fail" hidden></div>
+          </div>
+          <p class="small"><span class="k">Task</span> <b id="rp-task">-</b></p>
+          <p class="small muted" id="rp-why"></p>
+          <canvas id="rp-timeline" aria-label="Score and task changes over time"></canvas>
+          <div class="rp-controls">
+            <button class="btn primary" id="rp-play">Play</button>
+            <input id="rp-scrub" type="range" min="0" max="1000" value="0" aria-label="Replay time">
+          </div>
+          <div class="rp-controls">
+            <div class="rp-chips" id="rp-speeds" aria-label="Speed"></div>
+            <div class="rp-chips" id="rp-views" aria-label="View"></div>
+          </div>
+          <p class="small muted rp-legend">Cyan: robot path so far. Pink: planned path. Yellow: /br/poses. Red outline: contested spot.</p>
+        </div>
+        <h2>Task changes</h2>
+        <ol class="rp-events" id="rp-events"></ol>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabs">
+    <button data-tab="ready">Ready</button>
+    <button data-tab="status" class="active">Status</button>
+    <button data-tab="launch">Launch</button>
+    <button data-tab="drive">Drive</button>
+    <button data-tab="match">Match</button>
+    <button data-tab="sim">Simulation</button>
+    <button data-tab="replay">Replay</button>
+  </nav>
+
+  <dialog id="pin-dialog">
+    <form method="dialog" id="pin-form">
+      <h2>Enter PIN</h2>
+      <p class="muted small">The PIN is in br_web/config/web.yaml on the robot.</p>
+      <input id="pin-input" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="PIN">
+      <p class="error" id="pin-error"></p>
+      <button class="btn primary" type="submit">Unlock</button>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+  <script src="match.js"></script>
+  <script src="sim.js"></script>
+  <script src="replay.js"></script>
+</body>
+</html>

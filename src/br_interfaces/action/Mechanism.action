@@ -1,0 +1,23 @@
+# served by the hardware mechanism driver; fake in br_fake_hw
+uint8 OP_PICK=0
+uint8 OP_PLACE=1
+uint8 OP_CLIMB_UP=2
+uint8 OP_CLIMB_DOWN=3
+uint8 OP_CLIMB_STAIRS=4
+uint8 OP_GRAB_MUSTIKA=5
+uint8 OP_ENSHRINE=6
+uint8 OP_RELEASE_ALL=7
+uint8 OP_STOW=8
+uint8 op
+uint8 n_earth
+uint8 n_sky
+uint8 layer                   # target layer 0..2 for PLACE
+uint8 tier                    # tier of the spot (height reference)
+float32 timeout_s
+---
+bool success
+uint8[] carry_after           # what the gripper sensors say is held
+string detail
+---
+float32 progress
+string phase

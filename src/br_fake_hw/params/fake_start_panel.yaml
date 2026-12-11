@@ -1,0 +1,7 @@
+fake_start_panel:
+    ros__parameters:
+        delay_s: 1.0
+        auto_start: true
+        team: "blue"            # blue | red
+        zone: 1                 # 0 start_A, 1 start_B, 2 L1_retry
+        is_retry: false

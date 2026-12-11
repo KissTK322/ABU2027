@@ -1,0 +1,5 @@
+# test harness only; disabled when param match_mode=true
+string fact_yaml              # e.g. "spot: {id: L1_sh_S, height: 1, layer_type: [1,0,0]}"
+---
+bool ok
+string detail

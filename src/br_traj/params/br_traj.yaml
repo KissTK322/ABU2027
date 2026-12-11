@@ -1,0 +1,10 @@
+br_traj:
+    ros__parameters:
+        # Smoothing (CCMA style, see README)
+        smooth: false
+        ccma_w_ma: 300
+        ccma_w_cc: 3
+
+        # Interpolation
+        points_per_meter: 20
+        frame_id: "map"

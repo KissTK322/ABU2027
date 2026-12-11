@@ -1,0 +1,26 @@
+# T17: TR follows the BR; a STRONG opponent (2.4x the build rate of tr_follow_opp_medium, earlier start,
+# more Sky taking and flipping). All opponent numbers are guesses (D8.4).
+scenario:
+  name: tr_follow_opp_strong
+  team: blue
+  duration_s: 180
+  start_zone: start_B
+  tr: {mode: follow_br, capacity: 3, transfer_cap: 6, reaction_s: 2.0}
+  opponent:
+    enabled: true
+    start_s: 12.0
+    build_rate: 0.06
+    sky_take_rate: 0.08
+    flip_rate: 0.03
+    l2_weight: 0.4
+  noise:
+    scale: 1.0
+    sigma_travel: 0.10
+    sigma_pick: 0.15
+    sigma_place: 0.15
+    sigma_climb: 0.15
+    sigma_mustika: 0.20
+    sigma_tr: 0.20
+    retry_penalty_s: 20.0
+    p_fail_mustika: 0.03
+    pick_timeout_s: 60.0

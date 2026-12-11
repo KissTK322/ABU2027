@@ -1,0 +1,17 @@
+fake_irob_tracker:
+    ros__parameters:
+        # Motion
+        speed: 1.0              # m/s before time_scale (placeholder, real robot value not known yet)
+        time_scale: 1.0         # >1 runs the motion faster (tests)
+        rate: 20.0
+        start_delay_s: 0.0      # path -> starting latency
+
+        # Frames and heights
+        map_frame: "map"
+        base_frame: "base_link"
+        tier_heights: [0.0, 0.6, 0.9]
+        base_link_height: 0.5  # placeholder, real robot value not known yet
+
+        # Start setup. team "" = initial_pose / tier as given, "blue" or "red" = from zone
+        team: ""
+        zone: 1                 # 0 start_A, 1 start_B, 2 L1_retry

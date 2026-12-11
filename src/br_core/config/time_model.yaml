@@ -1,0 +1,34 @@
+# Time model defaults (design D8.4). ESTIMATES, to be replaced by measurements on the robot (T18).
+# Read by br_core TimeModel::load (T5); used by PathBuilder / MultiTierRouter / PoiTimeTable, the planner and br_sim.
+time_model:
+  version: 1
+  motion:
+    v_max_ground: 1.5      # m/s
+    v_max_L1: 1.2
+    v_max_L2: 0.6
+    v_ramp: 0.8            # ramp traverse (3.5 m) is driven at this speed
+    a_max: 1.0             # m/s^2 (trapezoid: accelerate and brake at a_max) placeholder, real robot value not known yet
+    turn_s: 0.3            # per corner larger than turn_threshold_deg
+    turn_threshold_deg: 30.0
+    settle_s: 0.5          # tracker goal-settle time added once per drive leg
+  mech:                    # seconds
+    stairs_climb: 8.0
+    pick_one: 2.5
+    pick_two: 4.0
+    place_earth_layer0: 3.0
+    place_earth_layer1: 3.5
+    place_sky: 4.0
+    l2_extra: 1.0          # added to a place performed on L2
+    climb_up: 6.0
+    climb_down: 4.0
+    mustika_handover: 3.0  # wait after the TR hands the Mustika over
+    enshrine: 5.0
+  failure_probability:
+    pick: 0.03
+    place_earth: 0.05
+    place_sky: 0.08
+    climb: 0.05
+  tr:                      # follow_br model of the Throwing Robot (seconds)
+    first_delivery: 18.0
+    earth_trip: 14.0
+    sky_trip: 16.0

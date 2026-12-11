@@ -1,0 +1,37 @@
+<!-- Map the field in Gazebo: Cartographer 3D mapping with the 16 beam lidar and the gz IMU (phase C)
+	The E12 tracker drives the gz robot over a scripted route (ground, ramp, L1, L2 climb, back), br_gz_terrain sets z and pitch
+	cartographer_node gives map -> odom (no static transform here), the trajectory starts at the blue start_B pose, so the map is in the field frame
+	At the end the script calls /finish_trajectory and /write_state, the map is pbstream (default ~/br_stack/maps/abu2027_sim_3d.pbstream)
+	auto_route false: only the sim and cartographer, send paths and finish by hand
+	Needs about 2000 MB of free RAM -->
+<launch>
+	<arg name="gui" default="false"/>
+	<arg name="rviz" default="false"/>
+	<arg name="software_render" default="true"/>
+	<arg name="pbstream" default="$(env HOME)/br_stack/maps/abu2027_sim_3d.pbstream"/>
+	<arg name="auto_route" default="true"/>
+	<arg name="configuration_basename" default="br_map_3d_sim.lua"/>
+
+	<!-- Zone 1 is start_B of the blue team, the Lua starts the trajectory there -->
+	<include file="$(find-pkg-share br_gz)/launch/br_drive_gz.launch.xml">
+		<arg name="team" value="blue"/>
+		<arg name="zone" value="1"/>
+		<arg name="gui" value="$(var gui)"/>
+		<arg name="rviz" value="$(var rviz)"/>
+		<arg name="lidar_mode" value="3d"/>
+		<arg name="autonomy" value="false"/>
+		<arg name="pose_source" value="truth"/>
+		<arg name="static_map_odom" value="false"/>
+		<arg name="software_render" value="$(var software_render)"/>
+	</include>
+
+	<node pkg="cartographer_ros" exec="cartographer_node" name="cartographer_node" output="screen"
+		args="-configuration_directory $(find-pkg-share br_autonomy)/lua -configuration_basename $(var configuration_basename)">
+		<param name="use_sim_time" value="true"/>
+		<remap from="imu" to="/imu"/>
+		<remap from="points2" to="/cloud"/>
+	</node>
+
+	<!-- Route after the sim is up, the script waits for the lidar and cartographer -->
+	<executable if="$(var auto_route)" cmd="bash $(find-pkg-prefix br_gz)/lib/br_gz/br_map_route.sh $(var pbstream)" output="screen"/>
+</launch>

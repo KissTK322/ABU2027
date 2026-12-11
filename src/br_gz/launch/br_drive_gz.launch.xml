@@ -1,0 +1,122 @@
+<!-- BR plays a full match in Gazebo and the E12 tracker really drives the robot (phase B, no kinematic viewer)
+	br_autonomy -> /br/poses -> br_traj -> path -> iRob_maneuv3r_tracker -> cmd_vel -> gz VelocityControl -> odom -> TF
+	br_gz_terrain sets z and pitch from the field model (ramp, L1, L2), x y yaw come from the physics
+	Pick, place, climb and the deliveries stay fake (fake_mechanism, fake_tr), br_gz_bridge only creates and removes blocks
+	pose_source truth (default): gz ground truth, map -> odom static identity, odom -> base_link from the gz odometry
+	pose_source cartographer (phase C): cartographer_node localizes on the frozen 3D map pbstream (lidar_mode 3d), it gives map -> odom,
+	  the autonomy starts the trajectory at the start zone pose (localization client), br_gz_pose_check compares it with the gz truth
+	zone 0 start_A, 1 start_B, 2 L1_retry, gui:=true opens the gz window, rviz:=true opens RViz
+	lidar_mode 2d or 3d, camera false saves most of the CPU (nothing uses the image here)
+	time_scale > 1 only speeds up the fake mechanism and fake TR, the robot drives at real speed -->
+<launch>
+	<arg name="team" default="blue"/>
+	<arg name="zone" default="1"/>
+	<arg name="gui" default="true"/>
+	<arg name="rviz" default="false"/>
+	<arg name="lidar_mode" default="2d"/>
+	<arg name="camera" default="false"/>
+	<arg name="software_render" default="true"/>
+	<arg name="time_scale" default="1.0"/>
+	<arg name="t_end" default="180.0"/>
+	<arg name="start_delay" default="15.0"/>
+	<arg name="strategy" default=""/>
+	<!-- autonomy false: only the tracker chain (br_traj, tracker, terrain), tests send paths to /br/poses -->
+	<arg name="autonomy" default="true"/>
+	<arg name="pose_source" default="truth"/>
+	<arg name="pbstream" default="$(env HOME)/br_stack/maps/abu2027_sim_3d.pbstream"/>
+	<!-- br_map_gz sets static_map_odom false: Cartographer gives map -> odom -->
+	<arg name="static_map_odom" default="$(eval '&quot;true&quot; if &quot;$(var pose_source)&quot; == &quot;truth&quot; else &quot;false&quot;')"/>
+	<!-- pose_check true: br_gz_pose_check logs the error of map -> base_link against odom -> base_link (the gz truth), csv file when given -->
+	<!-- localize false: pose_source cartographer without the localization node (br_map_gz runs its own mapping node) -->
+	<arg name="localize" default="true"/>
+	<arg name="pose_check" default="false"/>
+	<arg name="pose_check_csv" default=""/>
+	<arg name="tracker_params" default="$(find-pkg-share br_gz)/config/irob_maneuv3r_sim_br.yaml"/>
+
+	<!-- The included launch files set their own team, zone, rviz, gui values, keep ours first -->
+	<let name="my_team" value="$(var team)"/>
+	<let name="my_zone" value="$(var zone)"/>
+	<let name="my_scale" value="$(var time_scale)"/>
+	<let name="my_tier" value="$(eval '1 if &quot;$(var zone)&quot; == &quot;2&quot; else 0')"/>
+
+	<!-- World, robot model with velocity control, odometry, sensors, ros_gz bridges, static map -> odom, sim clock -->
+	<include file="$(find-pkg-share br_gz)/launch/br_gz.launch.xml">
+		<arg name="viewer" value="false"/>
+		<arg name="lidar_mode" value="$(var lidar_mode)"/>
+		<arg name="camera" value="$(var camera)"/>
+		<arg name="team" value="$(var my_team)"/>
+		<arg name="zone" value="$(eval '&quot;A&quot; if &quot;$(var my_zone)&quot; == &quot;0&quot; else (&quot;R&quot; if &quot;$(var my_zone)&quot; == &quot;2&quot; else &quot;B&quot;)')"/>
+		<arg name="gui" value="$(var gui)"/>
+		<arg name="rviz" value="$(var rviz)"/>
+		<arg name="software_render" value="$(var software_render)"/>
+		<arg name="static_map_odom" value="$(var static_map_odom)"/>
+	</include>
+
+	<!-- Autonomy and the fake mechanism, the tier parameter is held by br_gz_terrain, the sim clock is the time base -->
+	<include if="$(var autonomy)" file="$(find-pkg-share br_autonomy)/launch/br_fake.launch.xml">
+		<arg name="team" value="$(var my_team)"/>
+		<arg name="zone" value="$(var my_zone)"/>
+		<arg name="time_scale" value="$(var my_scale)"/>
+		<arg name="t_end" value="$(var t_end)"/>
+		<arg name="start_delay" value="$(var start_delay)"/>
+		<arg name="strategy" value="$(var strategy)"/>
+		<arg name="traj_impl" value="br"/>
+		<arg name="fake_tracker" value="false"/>
+		<arg name="tier_node" value="br_gz_terrain"/>
+		<arg name="use_sim_time" value="true"/>
+		<arg name="localization_mode" value="$(eval '&quot;cartographer&quot; if &quot;$(var pose_source)&quot; == &quot;cartographer&quot; else &quot;none&quot;')"/>
+		<arg name="localization_dir" value="$(find-pkg-share br_autonomy)/lua"/>
+		<arg name="localization_basename" value="br_localize_3d_sim.lua"/>
+	</include>
+
+	<!-- Cartographer 3D localization on the frozen sim map, the autonomy starts the trajectory (docs/localization_howto.md, Simulation) -->
+	<include if="$(eval '&quot;$(var pose_source)&quot; == &quot;cartographer&quot; and &quot;$(var localize)&quot; == &quot;true&quot;')" file="$(find-pkg-share br_autonomy)/launch/br_localization.launch.xml">
+		<arg name="pbstream" value="$(var pbstream)"/>
+		<arg name="configuration_basename" value="br_localize_3d_sim.lua"/>
+		<arg name="use_sim_time" value="true"/>
+	</include>
+
+	<node if="$(var pose_check)" pkg="br_gz" exec="br_gz_pose_check" name="br_gz_pose_check" output="screen">
+		<param name="csv_file" value="$(var pose_check_csv)" type="str"/>
+		<param name="base_link_height" value="0.5"/>
+		<param name="use_sim_time" value="true"/>
+	</node>
+
+	<group>
+		<push-ros-namespace namespace="br"/>
+
+		<!-- E12 tracker, cmd_vel goes to the gz bridge topic -->
+		<node pkg="irob_maneuv3r" exec="iRob_maneuv3r_tracker" name="iRob_maneuv3r_tracker" output="screen">
+			<param from="$(var tracker_params)"/>
+			<param name="use_sim_time" value="true"/>
+			<remap from="cmd_vel" to="/cmd_vel"/>
+		</node>
+
+		<!-- Without the autonomy nobody else makes the path (the autonomy launch has its own br_traj) -->
+		<node unless="$(var autonomy)" pkg="br_traj" exec="br_traj" name="br_traj" output="screen">
+			<param name="smooth" value="false"/>
+			<param name="frame_id" value="map"/>
+			<param name="use_sim_time" value="true"/>
+		</node>
+
+		<node pkg="br_gz" exec="br_gz_terrain" name="br_gz_terrain" output="screen">
+			<param name="team" value="$(var my_team)" type="str"/>
+			<param name="tier" value="$(var my_tier)"/>
+			<param name="base_link_height" value="0.5"/>
+			<param name="use_sim_time" value="true"/>
+		</node>
+
+		<node if="$(var autonomy)" pkg="br_fake_hw" exec="fake_tr" name="fake_tr" output="screen">
+			<param name="time_scale" value="$(var my_scale)"/>
+			<param name="use_sim_time" value="true"/>
+		</node>
+	</group>
+
+	<!-- Blocks only: create and remove entities, the pose comes from the physics -->
+	<node if="$(var autonomy)" pkg="br_gz" exec="br_gz_bridge" name="br_gz_blocks" output="screen">
+		<param name="team" value="$(var my_team)" type="str"/>
+		<param name="follow_pose" value="false"/>
+		<param name="physics_step" value="0.0"/>
+		<param name="use_sim_time" value="true"/>
+	</node>
+</launch>

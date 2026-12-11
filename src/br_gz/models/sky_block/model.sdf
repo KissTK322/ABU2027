@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<!-- Sky block, 0.20 m cube. Upper half red (+z side), lower half blue (-z side). The origin is the cube centre -->
+<sdf version="1.9">
+  <model name="sky_block">
+    <static>true</static>
+    <!-- Visual only: the blocks are not simulated, so the BR can drive through them (the pick, place and deliveries are fake) -->
+    <link name="body">
+      <visual name="red_half">
+        <pose>0 0 0.05 0 0 0</pose>
+        <geometry><box><size>0.2 0.2 0.1</size></box></geometry>
+        <material>
+          <ambient>0.77 0.21 0.15 1</ambient>
+          <diffuse>0.77 0.21 0.15 1</diffuse>
+        </material>
+      </visual>
+      <visual name="blue_half">
+        <pose>0 0 -0.05 0 0 0</pose>
+        <geometry><box><size>0.2 0.2 0.1</size></box></geometry>
+        <material>
+          <ambient>0.19 0.23 0.59 1</ambient>
+          <diffuse>0.19 0.23 0.59 1</diffuse>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>

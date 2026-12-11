@@ -1,0 +1,25 @@
+fake_mechanism:
+    ros__parameters:
+        time_scale: 1.0         # >1 runs faster
+        success_probability: 1.0
+        seed: 0
+        tracker_node: "fake_irob_tracker"
+
+        # Start setup, zone -1 = initial_tier as given
+        initial_tier: -1
+        zone: -1
+
+        # Durations (s)
+        dur_pick_1: 2.5
+        dur_pick_2: 4.0
+        dur_place_l0: 3.0
+        dur_place_l1: 3.5
+        dur_place_sky: 4.0
+        dur_place_l2_extra: 1.0
+        dur_climb_up: 6.0
+        dur_climb_down: 4.0
+        dur_stairs: 8.0
+        dur_grab_mustika: 3.0
+        dur_enshrine: 5.0
+        dur_release_all: 1.0
+        dur_stow: 1.0

@@ -1,0 +1,54 @@
+<!-- BR robot bringup (br_autonomy_node and the trajectory maker in /br), the hardware parts are optional
+	with_tracker        iRob_maneuv3r_tracker only, the interface board and the rest come from irob_launcher
+	with_localization   includes br_localization.launch.xml (needs pbstream:=/abs/path/map3d.pbstream),
+	                    use it with localization_mode:=cartographer, otherwise localization_mode:=none
+	with_perception     transfer_perception_node
+	traj_impl irob: E12 irob_trajectory_maker.py, needs our patch docs/patches/iRob_bot_ros2.patch
+	(smooth param, yaw unwrap, lazy ccma import) or paths bend off the cell centres
+	smooth:=false avoids the ccma module, it is not installed here
+	traj_impl br (default): br_traj (C++)
+	The mechanism action server and the start/freeze GPIO node belong to the hardware team and are not started here -->
+<launch>
+	<arg name="team" default="blue"/>
+	<arg name="match_mode" default="true"/>
+	<arg name="localization_mode" default="none"/>
+	<arg name="with_tracker" default="false"/>
+	<arg name="with_perception" default="false"/>
+	<arg name="with_localization" default="false"/>
+	<arg name="pbstream" default=""/>
+	<arg name="base_link_height" default="0.5"/>
+	<!-- br: same path as irob, less CPU, no patch needed (docs/trajectory_choice.md) -->
+	<arg name="traj_impl" default="br"/>
+	<arg name="params_file" default="$(find-pkg-share br_autonomy)/params/br_autonomy.yaml"/>
+
+	<group>
+		<push-ros-namespace namespace="br"/>
+
+		<node pkg="br_autonomy" exec="br_autonomy_node" name="br_autonomy_node" output="screen">
+			<param from="$(var params_file)"/>
+			<param name="team" value="$(var team)" type="str"/>
+			<param name="match_mode" value="$(var match_mode)"/>
+			<param name="base_link_height" value="$(var base_link_height)"/>
+			<param name="localization.mode" value="$(var localization_mode)" type="str"/>
+			<param name="localization.configuration_directory" value="$(find-pkg-share br_autonomy)/lua" type="str"/>
+		</node>
+
+		<node if="$(eval '&quot;$(var traj_impl)&quot; == &quot;br&quot;')" pkg="br_traj" exec="br_traj" name="br_traj" output="screen">
+			<param name="smooth" value="false"/>
+			<param name="frame_id" value="map"/>
+		</node>
+		<node if="$(eval '&quot;$(var traj_impl)&quot; == &quot;irob&quot;')" pkg="irob_trajectory_maker" exec="irob_trajectory_maker.py" name="irob_trajectory_maker" output="screen">
+			<param name="smooth" value="false"/>
+			<param name="frame_id" value="map"/>
+		</node>
+
+		<node if="$(var with_tracker)" pkg="irob_maneuv3r" exec="iRob_maneuv3r_tracker" name="iRob_maneuv3r_tracker" output="screen"/>
+		<node if="$(var with_perception)" pkg="br_autonomy" exec="transfer_perception_node" output="screen">
+			<param name="team" value="$(var team)" type="str"/>
+		</node>
+	</group>
+
+	<include if="$(var with_localization)" file="$(find-pkg-share br_autonomy)/launch/br_localization.launch.xml">
+		<arg name="pbstream" value="$(var pbstream)"/>
+	</include>
+</launch>

@@ -1,0 +1,13 @@
+<!-- BR vision launcher -->
+<launch>
+	<arg name="br_vision_param_dir" default="$(find-pkg-share br_vision)/params/br_vision.yaml"/>
+	<arg name="br_vision_camera_dir" default="$(find-pkg-share br_vision)/params/camera_c270_1280x720.yaml"/>
+	<arg name="image_topic" default="image_raw"/>
+	<arg name="camera_info_topic" default="camera_info"/>
+	<node pkg="br_vision" exec="br_vision_node" name="br_vision" output="screen">
+		<param from="$(var br_vision_param_dir)"/>
+		<param from="$(var br_vision_camera_dir)"/>
+		<remap from="image_raw" to="$(var image_topic)"/>
+		<remap from="camera_info" to="$(var camera_info_topic)"/>
+	</node>
+</launch>

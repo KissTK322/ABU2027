@@ -1,0 +1,17 @@
+br_vision:
+    ros__parameters:
+        # Logitech C270 calibration of the mobile robot project (camera_calib/camera_calibration.yaml)
+        # Image size of the calibration, the node scales it to the real image size
+        camera_width: 1280
+        camera_height: 720
+        camera_fx: 1522.8241182981392
+        camera_fy: 1517.1308545529491
+        camera_cx: 768.53067585781957
+        camera_cy: 380.91541933725438
+        # Distortion
+        camera_k1: 0.1464461223556984
+        camera_k2: 0.27380329724286345
+        camera_p1: 0.0093259423924284407
+        camera_p2: 0.024279238533790583
+        camera_k3: -1.6366853713736187
+        # Reprojection error of the calibration was 0.216 px

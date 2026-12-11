@@ -1,0 +1,29 @@
+<!-- BR fake hardware launcher (tracker, mechanism, start panel) -->
+<launch>
+	<arg name="team" default="blue"/>
+	<arg name="zone" default="1"/>
+	<arg name="time_scale" default="1.0"/>
+	<arg name="tracker_speed" default="1.0"/>
+	<arg name="tracker_start_delay" default="0.0"/>
+	<arg name="start_delay" default="1.0"/>
+	<arg name="use_sim_time" default="false"/>
+	<node pkg="br_fake_hw" exec="fake_irob_tracker" name="fake_irob_tracker" output="screen">
+		<param name="team" value="$(var team)"/>
+		<param name="zone" value="$(var zone)"/>
+		<param name="speed" value="$(var tracker_speed)"/>
+		<param name="time_scale" value="$(var time_scale)"/>
+		<param name="start_delay_s" value="$(var tracker_start_delay)"/>
+		<param name="use_sim_time" value="$(var use_sim_time)"/>
+	</node>
+	<node pkg="br_fake_hw" exec="fake_mechanism" name="fake_mechanism" output="screen">
+		<param name="zone" value="$(var zone)"/>
+		<param name="time_scale" value="$(var time_scale)"/>
+		<param name="use_sim_time" value="$(var use_sim_time)"/>
+	</node>
+	<node pkg="br_fake_hw" exec="fake_start_panel" name="fake_start_panel" output="screen">
+		<param name="team" value="$(var team)"/>
+		<param name="zone" value="$(var zone)"/>
+		<param name="delay_s" value="$(var start_delay)"/>
+		<param name="use_sim_time" value="$(var use_sim_time)"/>
+	</node>
+</launch>

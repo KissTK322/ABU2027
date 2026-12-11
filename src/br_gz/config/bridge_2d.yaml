@@ -1,0 +1,6 @@
+# lidar_mode 2d
+- ros_topic_name: /scan
+  gz_topic_name: /br/scan
+  ros_type_name: sensor_msgs/msg/LaserScan
+  gz_type_name: gz.msgs.LaserScan
+  direction: GZ_TO_ROS

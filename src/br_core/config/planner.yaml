@@ -1,0 +1,54 @@
+# TaskPlanner parameters (D7.2) and action timings (D8.4 defaults). All keys optional.
+planner:
+  strategy: lookahead        # greedy | lookahead | script | script+greedy
+  depth: 3                   # D (lookahead); greedy is always depth 1
+  beam: 8                    # B
+  endgame_margin_s: 6.0      # every step must finish before t_end - margin
+  park_window_s: 12.0        # Park becomes a candidate when this little time remains
+  park_hold_s: 5.0           # after a Park decision the planner answers Wait (with duration) for this long (to the end if close to it)
+  park_resume_value: 0.05    # hysteresis: leave the hold only for a plan worth more than this (points/s)
+  eps_s: 1.0
+  # leaf heuristic H(s)
+  w_partial: 1.0
+  partial_bonus: [0.0, 5.0, 15.0]   # points for an own started tower of height 0, 1, 2 that can still be finished
+  w_mandate: 1.0
+  p_mustika: 0.7                    # T17: tuned (was 0.5), see docs/strategy_eval.md
+  p_mustika_held: 0.9
+  t_mustika_chain_s: 45.0
+  t_mustika_held_s: 20.0
+  w_mandate_progress: 0.0           # T17: tuned (was 10.0), 0 = off
+  shared_tower_last: true          # finish an exclusive-area tower before the shared one (no unseen flip)
+  mandate_margin_towers: 0         # spare own towers before GetMustika (flips are not seen), see strategy_eval.md
+  mandate_margin_shared: 0         # spare own towers on shared spots before GetMustika
+  w_shared_risk: 5.0
+  w_carry_hold: 4.0
+  w_carry_end: 8.0
+  carry_end_window_s: 25.0
+  script_retries: 2
+  script: []                 # e.g. [{type: EnterL1}, {type: GoPick, e: 2, s: 0}, {type: Place, poi: L1_own_S}]
+  timing:
+    v_ground: 1.5
+    v_L1: 1.2
+    v_L2: 0.6
+    pick1_s: 2.5
+    pick2_s: 4.0
+    place_e0_s: 3.0
+    place_e1_s: 3.5
+    place_s_s: 4.0
+    place_l2_extra_s: 1.0
+    climb_up_s: 6.0
+    climb_down_s: 4.0
+    mustika_handover_s: 3.0
+    mustika_enshrine_s: 5.0
+    mustika_fetch_s: 25.0        # TR fetch time when the TR is idle
+    mustika_busy_extra_s: 45.0   # + this and queue * mean(tr trips) when the TR is busy (observed ~100-119 s in sim)
+    tr_stock_target: 2           # TR keeps this many blocks at the Transfer Area; a shorter stock = TR queue
+    park_s: 4.0
+    tr_first_delivery_s: 18.0
+    tr_earth_trip_s: 14.0
+    tr_sky_trip_s: 16.0
+    max_pick_wait_s: 40.0
+    p_fail_pick: 0.03
+    p_fail_place_e: 0.05
+    p_fail_place_s: 0.08
+    p_fail_climb: 0.05
