@@ -12,6 +12,9 @@
   <depend>rclcpp</depend>
   <depend>tf2_ros</depend>
   <depend>geometry_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>eigen</depend>
   <depend>visualization_msgs</depend>
   <depend>ament_index_cpp</depend>
   <depend>br_interfaces</depend>

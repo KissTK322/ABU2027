@@ -1,7 +1,10 @@
 #!/bin/bash
-# Mapping route of br_map_gz.launch.xml: the E12 tracker drives the gz robot through the ground, the ramp, L1 and L2
-# while cartographer_node maps in 3D. Paths go to /br/poses (br_traj -> tracker), the climb is the tier parameter of br_gz_terrain
-# (what the fake mechanism writes in a match). At the end: finish_trajectory and write_state.
+# Mapping route of br_map_gz.launch.xml: the E12 tracker
+# drives the gz robot through the ground, the ramp, L1 and L2
+# while cartographer_node maps in 3D. Paths go to /br/poses (br_traj
+# -> tracker), the climb is the tier parameter of br_gz_terrain
+# (what the fake mechanism writes in a match). At
+# the end: finish_trajectory and write_state.
 # usage: br_map_route.sh [pbstream]   (default ~/br_stack/maps/abu2027_sim_3d.pbstream)
 OUT=${1:-$HOME/br_stack/maps/abu2027_sim_3d.pbstream}
 LOG=$(mktemp -d /tmp/br_map_route_XXXXXX)
@@ -9,7 +12,8 @@ PATH_TIMEOUT=${PATH_TIMEOUT:-150}
 
 say(){ echo "[br_map_route] $*"; }
 
-# "x,y x,y,yaw ..." to a nav_msgs/Path as YAML, the yaw is the heading to the next point when not given
+# "x,y x,y,yaw ..." to a nav_msgs/Path as YAML, the
+# yaw is the heading to the next point when not given
 path_yaml(){
 	echo "$@" | awk '{
 		n = NF
@@ -64,9 +68,11 @@ for i in $(seq 1 60); do
 done
 sleep 5
 
-# Ground lap around the L1 block, start zone B (5.15, -5.15), then up the ramp to the Transfer Area
+# Ground lap around the L1 block, start zone B (5.15,
+# -5.15), then up the ramp to the Transfer Area
 follow ground "5.15,-5.15 4.75,-4.5 -4.5,-4.5 -4.5,3.5 4.5,3.5 3.5,3.2 3.5,-0.9,-1.5708"
-# Transfer Area, through the gate, L1 loop around the L2 block, then the L2 climb station on the east side (yaw pi, 0.45 m outside the edge)
+# Transfer Area, through the gate, L1 loop around the L2 block, then the
+# L2 climb station on the east side (yaw pi, 0.45 m outside the edge)
 follow l1_a "3.5,-0.9 3.5,-1.3 2.0,-1.3 2.0,-2.0 -2.0,-2.0 -2.0,2.0 2.0,2.0 1.95,0.0,3.1416"
 set_tier 2
 # L2 loop, back to the edge station (yaw 0, inner station), descend

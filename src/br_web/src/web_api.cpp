@@ -73,6 +73,7 @@ std::string WebApi::configJson() const{
 	j["http_port"] = cfg.i32HttpPort;
 	j["match_mode"] = cfg.bMatchMode;
 	j["team"] = cfg.sTeam;
+	j["max_tier"] = profiles.web_maxTier();
 	j["status_period_ms"] = cfg.i32StatusPeriodMs;
 	j["drive"] = {{"max_v", cfg.f64DriveMaxV}, {"max_w", cfg.f64DriveMaxW}};
 	j["profiles"] = json::array();
@@ -292,6 +293,17 @@ tWebResponse WebApi::web_handle(const tWebRequest &req){
 			return error(status, detail);
 		}
 		return reply(200, json{{"ok", true}, {"detail", detail}}.dump());
+	}
+	if(post && parts.size() == 2 && parts[0] == "config" && parts[1] == "max_tier"){
+		// the tier the robot plays, used at the next start of the Fake, Robot and Gazebo modes
+		json body = json::parse(req.sBody.empty() ? "{}" : req.sBody, nullptr, false);
+		if(body.is_discarded() || !body.is_object() || !body.contains("max_tier") || !body["max_tier"].is_string()){
+			return error(400, "max_tier (string L1 or L2) is needed");
+		}
+		if(!profiles.web_setMaxTier(body["max_tier"].get<std::string>())){
+			return error(400, "max_tier must be L1 or L2");
+		}
+		return reply(200, json{{"ok", true}, {"max_tier", profiles.web_maxTier()}, {"applies_to", "next start"}}.dump());
 	}
 	if(get && parts.size() == 1 && parts[0] == "config"){
 		return reply(200, configJson());

@@ -49,7 +49,8 @@ class NoNewStartCondition : public BrCondition {
 	BT::NodeStatus tick() override;
 };
 
-// Localization is fine and z matches the believed tier
+// Localization is fine. tier_from_z: and z matches the believed tier
+// Events mode: z only feeds the localization_suspect flag
 class LocalizationOkCondition : public BrCondition {
 	public:
 	using BrCondition::BrCondition;

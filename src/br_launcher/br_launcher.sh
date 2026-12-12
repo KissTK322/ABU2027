@@ -37,6 +37,8 @@ MODES=(
 	"gz|Gazebo sim"
 	"match|Play match (Gazebo)"
 	"drive|Play match (Gazebo, real drive)"
+	"carto_gz|Play match (Gazebo + Cartographer)"
+	"map_gz|Map the field (Gazebo)"
 	"vision|Camera / vision test"
 	"carto|Cartographer check"
 	"stop|Stop everything"
@@ -139,11 +141,12 @@ preflight() {
 			port_free "$p" || say "Port $p (web app) is already in use. Stop the other program or change http_port in br_web/config/web.yaml."
 			;;
 	esac
-	if [ "$key" = gz ] || [ "$key" = match ] || [ "$key" = drive ]; then
+	case "$key" in gz|match|drive) ram_need=1500;; carto_gz|map_gz) ram_need=2000;; *) ram_need=0;; esac
+	if [ "$ram_need" -gt 0 ]; then
 		ram="$(free_ram_mb)"
-		if [ "${ram:-0}" -lt 1500 ]; then
-			if [ "$DRY" = 1 ]; then echo "[preflight] only $ram MB RAM free, Gazebo wants 1500 MB"
-			else ask "Only $ram MB RAM is free, Gazebo needs about 1500 MB. Start anyway?" || bad=1; fi
+		if [ "${ram:-0}" -lt "$ram_need" ]; then
+			if [ "$DRY" = 1 ]; then echo "[preflight] only $ram MB RAM free, Gazebo wants $ram_need MB"
+			else ask "Only $ram MB RAM is free, Gazebo needs about $ram_need MB. Start anyway?" || bad=1; fi
 		fi
 	fi
 	return $bad
@@ -342,6 +345,21 @@ mode_match() {
 mode_drive() {
 	add_part - "QT_QPA_PLATFORM=xcb ros2 launch br_gz br_drive_gz.launch.xml team:=${BR_TEAM:-blue} zone:=${BR_ZONE:-1} gui:=${BR_GUI:-true} rviz:=${BR_RVIZ:-false} lidar_mode:=${BR_LIDAR:-2d} t_end:=${BR_T_END:-180.0}"
 	start_mode drive
+}
+
+mode_carto_gz() {
+	local map="${BR_PBSTREAM:-$HOME/br_stack/maps/abu2027_sim_3d.pbstream}"
+	if [ ! -s "$map" ]; then
+		err "No sim map at $map. Run 'Map the field (Gazebo)' first."
+		return 1
+	fi
+	add_part - "QT_QPA_PLATFORM=xcb ros2 launch br_gz br_drive_gz.launch.xml team:=${BR_TEAM:-blue} zone:=${BR_ZONE:-1} gui:=${BR_GUI:-true} rviz:=${BR_RVIZ:-false} lidar_mode:=3d pose_source:=cartographer pose_check:=true pbstream:=$map t_end:=${BR_T_END:-180.0}"
+	start_mode carto_gz
+}
+
+mode_map_gz() {
+	add_part - "QT_QPA_PLATFORM=xcb ros2 launch br_gz br_map_gz.launch.xml gui:=${BR_GUI:-false} rviz:=${BR_RVIZ:-false} pbstream:=${BR_PBSTREAM:-$HOME/br_stack/maps/abu2027_sim_3d.pbstream}"
+	start_mode map_gz
 }
 
 mode_vision() {

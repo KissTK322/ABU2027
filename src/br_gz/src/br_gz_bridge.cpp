@@ -34,6 +34,7 @@
 #include <gz/msgs/entity_factory.pb.h>
 #include <gz/msgs/physics.pb.h>
 #include <gz/msgs/pose.pb.h>
+#include <gz/msgs/pose_v.pb.h>
 #include <gz/transport/Node.hh>
 
 #define LOOP_TIME_MIL 50 // 50 millisec -> 20Hz
@@ -42,6 +43,11 @@
 
 #define EARTH_SIZE 0.35 // m
 #define SKY_SIZE 0.20 // m
+#define MUSTIKA_R 0.105 // m, ball of 0.21 m
+#define MUSTIKA_PILLAR_H 0.5 // m, mustika_pillar_h of field_2027.yaml
+#define CENTRAL_PILLAR_H 0.8 // m, central_pillar_h on the L2 floor
+#define CARRY_DX 0.20 // m, carried blocks sit on the robot top at +-this in x
+#define POSE_EPS 0.002 // m, no new set_pose under this move
 
 class br_rbc_gz_bridge : public rclcpp::Node{
 
@@ -68,7 +74,8 @@ class br_rbc_gz_bridge : public rclcpp::Node{
 		declare_parameter("robot_frame_id", "base_link");
 		get_parameter("robot_frame_id", sBaseFrame);
 
-		// tf z = tier + this (the fake tracker value), gz model origin = tier + the model value
+		// tf z = tier + this (the fake tracker value),
+		// gz model origin = tier + the model value
 		declare_parameter("tracker_base_link_height", 0.5);
 		get_parameter("tracker_base_link_height", f64TrackerHeight);
 
@@ -78,10 +85,11 @@ class br_rbc_gz_bridge : public rclcpp::Node{
 		declare_parameter("physics_step", 0.02); // 0 = leave the world physics as it is
 		get_parameter("physics_step", f64PhysicsStep);
 
-		declare_parameter("markers", false); // RViz boxes, for a PC where the gz GUI does not render
+		declare_parameter("markers", false); // RViz boxes, if the gz GUI does not render
 		get_parameter("markers", bMarkers);
 
-		// false: the physics moves the model (br_drive_gz), this node only handles the blocks
+		// false: the physics moves the model
+		// (br_drive_gz), this node only handles the blocks
 		declare_parameter("follow_pose", true);
 		get_parameter("follow_pose", bFollowPose);
 
@@ -126,6 +134,7 @@ class br_rbc_gz_bridge : public rclcpp::Node{
 		sSrvCreate = "/world/" + sWorld + "/create";
 		sSrvRemove = "/world/" + sWorld + "/remove";
 		sSrvPhysics = "/world/" + sWorld + "/set_physics";
+		sSrvPoseVector = "/world/" + sWorld + "/set_pose_vector";
 
 		timerPose = create_wall_timer(
 			std::chrono::milliseconds(LOOP_TIME_MIL),
@@ -181,6 +190,7 @@ class br_rbc_gz_bridge : public rclcpp::Node{
 	std::string sSrvCreate;
 	std::string sSrvRemove;
 	std::string sSrvPhysics;
+	std::string sSrvPoseVector;
 	bool bGzReady = false;
 	bool bPhysicsDone = false;
 	bool bBrExists = false;
@@ -195,6 +205,7 @@ class br_rbc_gz_bridge : public rclcpp::Node{
 	double f64RobotZ = 0.0;
 	double f64RobotYaw = 0.0;
 	bool bRobotSeen = false;
+	double f64RobotQ[4] = {0.0, 0.0, 0.0, 1.0}; // x y z w, yaw only if we move the model
 
 	// One entity of the field, the world has it (bSpawned) or should have it (bWanted)
 	typedef struct{
@@ -205,6 +216,16 @@ class br_rbc_gz_bridge : public rclcpp::Node{
 		double z;
 		bool flip; // sky block, blue half up
 		double size;
+		double qx;
+		double qy;
+		double qz;
+		double qw;
+		double sx; // last pose sent by set_pose_vector, a carried block
+		double sy;
+		double sz;
+		double sqz;
+		double sqw;
+		bool bSent;
 		bool bWanted;
 		bool bSpawned;
 		bool bPending;
@@ -219,6 +240,16 @@ class br_rbc_gz_bridge : public rclcpp::Node{
 
 	// Transfer Area, slot index -> block name, empty = free
 	std::vector<std::string> vSlots = std::vector<std::string>(8);
+	// Carried blocks (slot 0, 1) and the Mustika, from /br/world
+	std::vector<std::string> vCarry = std::vector<std::string>(2);
+	std::vector<uint8_t> vCarryType = std::vector<uint8_t>(2, 0);
+	uint32_t u32CarryCount = 0;
+	bool bMustikaCarried = false;
+	uint8_t u8MustikaState = 0;
+	bool bMustikaSent = false;
+	double f64MustX = 0.0;
+	double f64MustY = 0.0;
+	double f64MustZ = 0.0;
 	uint32_t u32TransferCount = 0;
 	uint8_t u8LastTrEarth = 0;
 	uint8_t u8LastTrSky = 0;
@@ -239,6 +270,12 @@ class br_rbc_gz_bridge : public rclcpp::Node{
 		b.y = y;
 		b.z = z;
 		b.flip = flip;
+		b.qx = flip ? 1.0 : 0.0;
+		b.qy = 0.0;
+		b.qz = 0.0;
+		b.qw = flip ? 0.0 : 1.0;
+		b.sx = b.sy = b.sz = b.sqz = b.sqw = 0.0;
+		b.bSent = false;
 		b.size = size;
 		b.bWanted = wanted;
 		b.bSpawned = spawned;
@@ -301,10 +338,23 @@ class br_rbc_gz_bridge : public rclcpp::Node{
 		f64RobotY = tf.transform.translation.y;
 		f64RobotZ = tf.transform.translation.z - f64TrackerHeight + f64ModelHeight;
 		f64RobotYaw = std::atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z));
+		if(bFollowPose){
+			f64RobotQ[0] = 0.0;
+			f64RobotQ[1] = 0.0;
+			f64RobotQ[2] = std::sin(f64RobotYaw / 2.0);
+			f64RobotQ[3] = std::cos(f64RobotYaw / 2.0);
+		}else{
+			f64RobotQ[0] = q.x;
+			f64RobotQ[1] = q.y;
+			f64RobotQ[2] = q.z;
+			f64RobotQ[3] = q.w;
+		}
 		bRobotSeen = true;
 
 		if(!bGzReady && !bridge_checkReady())
 			return;
+
+		bridge_carryTick();
 
 		if(!bFollowPose)
 			return;
@@ -378,6 +428,152 @@ class br_rbc_gz_bridge : public rclcpp::Node{
 
 	/*
 	*
+	* Carried blocks and Mustika, on the robot top
+	*
+	*/
+
+	// Rotate a vector by a quaternion (x y z w)
+	static void bridge_rotate(const double* q, double vx, double vy, double vz, double& ox, double& oy, double& oz){
+		const double tx = 2.0 * (q[1] * vz - q[2] * vy);
+		const double ty = 2.0 * (q[2] * vx - q[0] * vz);
+		const double tz = 2.0 * (q[0] * vy - q[1] * vx);
+		ox = vx + q[3] * tx + (q[1] * tz - q[2] * ty);
+		oy = vy + q[3] * ty + (q[2] * tx - q[0] * tz);
+		oz = vz + q[3] * tz + (q[0] * ty - q[1] * tx);
+	}
+
+	// Model origin is base_link, the body top is 0.42 m above the floor
+	double bridge_topZ(){
+		return 0.42 - f64ModelHeight;
+	}
+
+	// World position of a point given in the robot frame
+	void bridge_robotPoint(double lx, double ly, double lz, double& x, double& y, double& z){
+		double ox, oy, oz;
+		bridge_rotate(f64RobotQ, lx, ly, lz, ox, oy, oz);
+		x = f64RobotX + ox;
+		y = f64RobotY + oy;
+		z = f64RobotZ + oz;
+	}
+
+	// Pose of a carried block (slot 0 rear, slot
+	// 1 front), also the first pose of a new one
+	void bridge_carryPose(tBlock& b, size_t slot){
+		const double lx = (slot == 0) ? -CARRY_DX : CARRY_DX;
+		bridge_robotPoint(lx, 0.0, bridge_topZ() + 0.005 + b.size / 2.0, b.x, b.y, b.z);
+		// robot rotation times the flip of the sky block
+		const double* q = f64RobotQ;
+		const double fx = b.flip ? 1.0 : 0.0;
+		const double fw = b.flip ? 0.0 : 1.0;
+		b.qx = q[3] * fx + q[0] * fw;
+		b.qy = q[1] * fw + q[2] * fx;
+		b.qz = q[2] * fw - q[1] * fx;
+		b.qw = q[3] * fw - q[0] * fx;
+	}
+
+	// Where the Mustika should be now
+	void bridge_mustikaPose(double& x, double& y, double& z){
+		if(bMustikaCarried){
+			double top = 0.0;
+			for(size_t i = 0; i < vCarry.size(); i++){
+				if(vCarry[i].empty()) continue;
+				top = std::max(top, mapBlocks.at(vCarry[i]).size);
+			}
+			const double lz = (top > 0.0) ? bridge_topZ() + 0.005 + top + MUSTIKA_R : 0.10;
+			bridge_robotPoint(0.0, 0.0, lz, x, y, z);
+			return;
+		}
+		const br::PoiSpec* pillar = spec->findPoi("mustika_pillar");
+		const br::PoiSpec* central = spec->findPoi("central_pillar");
+		const br::PoiSpec* transfer = spec->findPoi("transfer");
+		x = 0.0;
+		y = 4.25;
+		z = MUSTIKA_PILLAR_H + MUSTIKA_R;
+		switch(u8MustikaState){
+			case 0: // on its pillar
+				if(pillar){
+					x = pillar->pose.x;
+					y = pillar->pose.y;
+				}
+				break;
+			case 1: // at the Transfer Area
+				x = transfer ? transfer->pose.x : (bBlue ? 3.5 : -3.5);
+				y = transfer ? transfer->pose.y : -1.3;
+				z = spec->tier(br::Tier::L1).z + MUSTIKA_R;
+				break;
+			case 3: // enshrined on the central pillar
+				x = central ? central->pose.x : 0.0;
+				y = central ? central->pose.y : 0.0;
+				z = spec->tier(br::Tier::L2).z + CENTRAL_PILLAR_H + MUSTIKA_R;
+				break;
+			default: // invalid, under the floor
+				z = -1.0;
+				break;
+		}
+	}
+
+	void bridge_addPose(gz::msgs::Pose_V& req, const std::string& name, double x, double y, double z,
+		double qx, double qy, double qz, double qw){
+		gz::msgs::Pose* p = req.add_pose();
+		p->set_name(name);
+		p->mutable_position()->set_x(x);
+		p->mutable_position()->set_y(y);
+		p->mutable_position()->set_z(z);
+		p->mutable_orientation()->set_x(qx);
+		p->mutable_orientation()->set_y(qy);
+		p->mutable_orientation()->set_z(qz);
+		p->mutable_orientation()->set_w(qw);
+	}
+
+	// Move the carried blocks and the Mustika with the robot, one set_pose_vector request
+	void bridge_carryTick(){
+		if(!bRobotSeen)
+			return;
+		std::lock_guard<std::mutex> lock(mtx);
+		gz::msgs::Pose_V req;
+		for(size_t slot = 0; slot < vCarry.size(); slot++){
+			if(vCarry[slot].empty())
+				continue;
+			tBlock& b = mapBlocks.at(vCarry[slot]);
+			bridge_carryPose(b, slot);
+			if(!b.bSpawned)
+				continue;
+			if(b.bSent && std::hypot(b.x - b.sx, b.y - b.sy) < POSE_EPS && std::fabs(b.z - b.sz) < POSE_EPS &&
+				std::fabs(b.qz - b.sqz) < 0.001 && std::fabs(b.qw - b.sqw) < 0.001)
+				continue;
+			b.bSent = true;
+			b.sx = b.x;
+			b.sy = b.y;
+			b.sz = b.z;
+			b.sqz = b.qz;
+			b.sqw = b.qw;
+			bridge_addPose(req, b.name, b.x, b.y, b.z, b.qx, b.qy, b.qz, b.qw);
+		}
+		double mx, my, mz;
+		bridge_mustikaPose(mx, my, mz);
+		if(!bMustikaSent || std::hypot(mx - f64MustX, my - f64MustY) >= POSE_EPS || std::fabs(mz - f64MustZ) >= POSE_EPS){
+			bMustikaSent = true;
+			f64MustX = mx;
+			f64MustY = my;
+			f64MustZ = mz;
+			// the ball keeps the world yaw 0 on a pillar, the robot yaw while carried
+			if(bMustikaCarried)
+				bridge_addPose(req, "mustika", mx, my, mz, f64RobotQ[0], f64RobotQ[1], f64RobotQ[2], f64RobotQ[3]);
+			else
+				bridge_addPose(req, "mustika", mx, my, mz, 0.0, 0.0, 0.0, 1.0);
+		}
+		if(req.pose_size() == 0)
+			return;
+		std::function<void(const gz::msgs::Boolean&, const bool)> cb =
+			[this](const gz::msgs::Boolean&, const bool ok){
+				if(!ok)
+					RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 5000, "set_pose_vector failed");
+			};
+		gzNode.Request(sSrvPoseVector, req, cb);
+	}
+
+	/*
+	*
 	* Blocks, create and remove
 	*
 	*/
@@ -410,10 +606,10 @@ class br_rbc_gz_bridge : public rclcpp::Node{
 		req.mutable_pose()->mutable_position()->set_x(b.x);
 		req.mutable_pose()->mutable_position()->set_y(b.y);
 		req.mutable_pose()->mutable_position()->set_z(b.z);
-		if(b.flip){
-			req.mutable_pose()->mutable_orientation()->set_x(1.0);
-			req.mutable_pose()->mutable_orientation()->set_w(0.0);
-		}
+		req.mutable_pose()->mutable_orientation()->set_x(b.qx);
+		req.mutable_pose()->mutable_orientation()->set_y(b.qy);
+		req.mutable_pose()->mutable_orientation()->set_z(b.qz);
+		req.mutable_pose()->mutable_orientation()->set_w(b.qw);
 		req.set_allow_renaming(false);
 		b.bPending = true;
 		const std::string name = b.name;
@@ -469,8 +665,35 @@ class br_rbc_gz_bridge : public rclcpp::Node{
 	*
 	*/
 
+	// Carry list and Mustika state of /br/world, a changed
+	// slot is a new entity (the old one is removed)
+	void bridge_carryUpdate(const br_interfaces::msg::WorldState& w){
+		bMustikaCarried = w.carrying_mustika || w.mustika_state == 2;
+		u8MustikaState = w.mustika_state;
+		for(size_t slot = 0; slot < vCarry.size(); slot++){
+			const uint8_t type = (slot < w.carry.size()) ? w.carry[slot] : 0;
+			if(type == vCarryType[slot])
+				continue;
+			if(!vCarry[slot].empty()){
+				bridge_want(vCarry[slot], false);
+				vCarry[slot].clear();
+			}
+			vCarryType[slot] = type;
+			if(type != 1 && type != 2)
+				continue;
+			const bool earth = (type == 1);
+			const std::string name = "carry_" + std::to_string(slot) + "_" + std::to_string(++u32CarryCount);
+			bridge_addBlock(name, earth ? ("carry_earth_" + sTeam) : "carry_sky", 0.0, 0.0, 0.0,
+				!earth && bBlue, earth ? EARTH_SIZE : SKY_SIZE, true, false);
+			vCarry[slot] = name;
+			bridge_carryPose(mapBlocks.at(name), slot);
+			RCLCPP_INFO(this->get_logger(), "Carry %s in slot %zu", name.c_str(), slot);
+		}
+	}
+
 	void bridge_worldCallback(const br_interfaces::msg::WorldState::SharedPtr msg){
 		std::lock_guard<std::mutex> lock(mtx);
+		bridge_carryUpdate(*msg);
 		for(const auto& s : msg->spots){
 			const br::PoiSpec* poi = spec->findPoi(s.id);
 			if(!poi)

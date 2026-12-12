@@ -1,6 +1,9 @@
-<!-- BR plays a full match on the fake hardware and Gazebo shows it (kinematic viewer, no wheel physics)
-	autonomy + planner + br_traj + fake tracker / mechanism (br_fake.launch.xml), fake TR, br_gz_bridge
-	gui:=true opens the gz window, rviz:=true opens RViz (robot box and blocks as markers, fallback view)
+<!-- BR plays a full match on the fake hardware and
+	Gazebo shows it (kinematic viewer, no wheel physics)
+	autonomy + planner + br_traj + fake tracker /
+	mechanism (br_fake.launch.xml), fake TR, br_gz_bridge
+	gui:=true opens the gz window, rviz:=true opens RViz
+	(robot box and blocks as markers, fallback view)
 	start_delay: seconds before the match starts, the gz world needs time to come up
 	time_scale > 1 runs the fake robot faster (tests), t_end is the match length in s -->
 <launch>
@@ -15,13 +18,15 @@
 	<arg name="strategy" default=""/>
 	<arg name="rviz_config" default="$(find-pkg-share br_gz)/rviz/br_match_gz.rviz"/>
 
-	<!-- The included launch files set their own team, zone, rviz, gui values, keep ours first -->
+	<!-- The included launch files set their own
+		team, zone, rviz, gui values, keep ours first -->
 	<let name="my_team" value="$(var team)"/>
 	<let name="my_zone" value="$(var zone)"/>
 	<let name="my_rviz" value="$(var rviz)"/>
 	<let name="my_scale" value="$(var time_scale)"/>
 
-	<!-- World and robot model. viewer: no sensors, no bridges, no odom TF, nothing else moves the model -->
+	<!-- World and robot model. viewer: no sensors, no
+		bridges, no odom TF, nothing else moves the model -->
 	<include file="$(find-pkg-share br_gz)/launch/br_gz.launch.xml">
 		<arg name="viewer" value="true"/>
 		<arg name="lidar_mode" value="2d"/>

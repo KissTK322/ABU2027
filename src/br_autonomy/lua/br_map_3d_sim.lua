@@ -1,7 +1,7 @@
 -- br_map_3d_sim.lua: Cartographer 3D mapping of the Gazebo field (br_map_gz.launch.xml)
 -- Values of wlr722z_mapping.lua (E12) with the sim frames and a lighter solver for the VM
--- Frames: imu_link is at base_link (gz URDF), gz gives odom -> base_link, Cartographer gives map -> odom (published_frame odom)
--- The trajectory starts at the blue start_B pose, so the map frame is the field frame (fork option initial_poses, needs use_imu_based)
+-- Frames: imu_link is at base_link, the gz odometry (odom -> base_link) is used as wheel odometry for the map
+-- The map frame starts at the start_B pose (identity there), the sim puts the field map frame on it with a static transform (map -> cmap)
 
 include "map_builder.lua"
 include "trajectory_builder.lua"
@@ -11,12 +11,12 @@ options = {
   trajectory_builder = TRAJECTORY_BUILDER,
   map_frame = "map",
   tracking_frame = "imu_link",
-  published_frame = "odom",
+  published_frame = "base_link",
   odom_frame = "odom",
   provide_odom_frame = false,
   publish_frame_projected_to_2d = false,
   use_pose_extrapolator = true,
-  use_odometry = false,
+  use_odometry = true,       -- the gz odometry (truth) helps the mapping only, the localization runs on lidar and IMU
   use_nav_sat = false,
   use_landmarks = false,
   num_laser_scans = 0,
@@ -63,16 +63,6 @@ TRAJECTORY_BUILDER_3D.motion_filter.max_distance_meters = 0.1
 TRAJECTORY_BUILDER_3D.motion_filter.max_angle_radians = math.rad(5)
 TRAJECTORY_BUILDER_3D.motion_filter.max_time_seconds = 5.0
 
--- Start pose (blue start_B), z = base_link height 0.5
-TRAJECTORY_BUILDER_3D.initial_poses = {
-  {
-    time = -1,
-    transform = {
-      translation = { 5.15, -5.15, 0.5 },
-      rotation = { 0.0, 0.0, math.pi / 2 },
-    },
-  },
-}
 
 POSE_GRAPH.optimize_every_n_nodes = 10
 POSE_GRAPH.constraint_builder.loop_closure_translation_weight = 1.1e3

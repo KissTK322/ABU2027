@@ -287,3 +287,14 @@ TEST_F(WebServerTest, PushReachesSubscribedOnly){
 	EXPECT_EQ(msg, "{\"t\":\"world\",\"n\":1}");
 	EXPECT_FALSE(other.read(msg, 400));
 }
+
+TEST_F(WebServerTest, MaxTierSwitch){
+	EXPECT_EQ(json::parse(get("/api/config", "4321").sBody)["max_tier"], "L1");
+	EXPECT_EQ(get("/api/config/max_tier", "", "POST", "{\"max_tier\":\"L2\"}").i32Status, 401);
+	EXPECT_EQ(get("/api/config/max_tier", "4321", "POST", "{\"max_tier\":\"L3\"}").i32Status, 400);
+	EXPECT_EQ(get("/api/config/max_tier", "4321", "POST", "{}").i32Status, 400);
+	tReply r = get("/api/config/max_tier", "4321", "POST", "{\"max_tier\":\"L2\"}");
+	ASSERT_EQ(r.i32Status, 200);
+	EXPECT_EQ(json::parse(r.sBody)["max_tier"], "L2");
+	EXPECT_EQ(json::parse(get("/api/config", "4321").sBody)["max_tier"], "L2");
+}

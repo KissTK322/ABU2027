@@ -21,13 +21,25 @@ namespace {
 const std::string kSrc = BR_CORE_SOURCE_DIR;
 constexpr BlockType E = BlockType::Earth;
 
+RuleOptions l2Rules(){
+	RuleOptions r;
+	r.max_tier = Tier::L2;
+	return r;
+}
+
+PlannerParams l2Planner(){
+	PlannerParams p = loadPlannerParams(kSrc + "/config/planner.yaml");
+	p.max_tier = Tier::L2; // these tests play the L2 game
+	return p;
+}
+
 struct Rig {
 	FieldSpec spec = FieldSpec::load(kSrc + "/config/field_2027.yaml", Team::Blue);
 	GridParams gp = GridParams::load(kSrc + "/config/grid_params.yaml");
 	TimeModel tm = TimeModel::load(kSrc + "/config/time_model.yaml");
 	MultiTierRouter router = MultiTierRouter::make(spec, gp, tm);
-	PlannerParams pp = loadPlannerParams(kSrc + "/config/planner.yaml");
-	ActionModel model{pp.timing, router.table(), poiRefsFromField(spec)};
+	PlannerParams pp = l2Planner();
+	ActionModel model{pp.timing, router.table(), poiRefsFromField(spec), l2Rules()};
 
 	WorldState onL1() const {
 		WorldState w = makeInitialWorld(spec, Team::Blue);

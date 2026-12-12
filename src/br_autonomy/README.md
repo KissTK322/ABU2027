@@ -42,7 +42,7 @@ Mapping and initial pose options are in `docs/localization_howto.md`.
 - ```grid/<tier>``` ```nav_msgs::msg::OccupancyGrid``` one per tier (ground, L1, L2), only built when somebody subscribes. Transient_local.
 #### Services and actions
 - ```plan_path``` ```br_interfaces::srv::PlanPath``` route for a tier and pose or a POI, first drive leg only.
-- ```set_world_fact``` ```br_interfaces::srv::SetWorldFact``` YAML edit of the world, refused when ```match_mode``` is true.
+- ```set_world_fact``` ```br_interfaces::srv::SetWorldFact``` YAML edit of the world (keys spot, transfer, carry, mandate_met, mustika, tier), refused when ```match_mode``` is true.
 - ```mechanism``` ```br_interfaces::action::Mechanism``` client.
 
 ### transfer_perception_node
@@ -65,6 +65,7 @@ Mapping and initial pose options are in `docs/localization_howto.md`.
 - ```sky_top_votes``` ```sky_top_min_conf``` frames in the camera colour vote (default 5) and the lowest confidence that counts (0.6).
 - ```nav_timeout_factor``` ```nav_timeout_extra_s``` ```nav_replans``` ```mech_timeout_s``` ```init_loc_timeout_s``` ```wait_task_max_s```
   ```retreat_distance_m``` ```retreat_trigger_m``` ```block_min_height``` ```tier_z_tol``` behavior tree limits, defaults come from br_bt.
+- ```tier_source``` ```events``` (default) or ```z```. Events: the tier is a state changed by a finished drive connector, a finished climb, a start or retry press, or ```set_world_fact``` with ```tier: ground|L1|L2```. z only sets ```localization_suspect``` in ```world``` when it disagrees for ```tier_suspect_window_s``` by more than ```tier_suspect_margin_m```. ```z``` is the old mode (z decides, ConfirmTier fails on a mismatch).
 - ```nav.starting_timeout_s``` ```nav.stuck_factor``` ```nav.stuck_extra_s``` navigation handshake timers.
 - ```localization.mode``` ```none``` or ```cartographer```, plus ```configuration_directory``` ```configuration_basename```
   ```start_service``` ```finish_service``` ```timeout_s```.
@@ -74,3 +75,11 @@ Mapping and initial pose options are in `docs/localization_howto.md`.
 
 # TODO
 - Localization mode `cartographer` is only compile-checked, cartographer_ros is not installed on the dev machine.
+
+## Max tier
+The BR plays ground and L1 only by default (`planner.max_tier: L1` in `br_core/config/planner.yaml`, see its README). The node parameter
+```max_tier``` (``""`` = planner.yaml, ```L1``` or ```L2```) overrides it; the launch files take `max_tier:=L2` (`br_fake.launch.xml`,
+`br_robot.launch.xml`) and read the environment variable `BR_MAX_TIER` when the argument is not given (so `BR_MAX_TIER=L2 ros2 launch br_gz ...`
+works too). With `L1` the tree never starts a climb or a Mustika run (`checkLegal` in `SelectNextTask` and `MechAction`), the L2 tier grid is
+never activated and `set_world_fact` refuses `tier: L2`. The node logs `max_tier L1` at start; `ros2 param get /br/br_autonomy_node max_tier` shows
+the value in use. The web app (`br_web`) has an L1 / L2 switch on the Launch page.

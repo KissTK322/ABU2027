@@ -18,6 +18,8 @@ One-click desktop launcher for the BR robot stack. Plain folder with bash script
 | `gz` | Gazebo sim | `br_gz.launch.xml` with `lidar_mode`, `gui`, `rviz` (software rendering is the default) |
 | `match` | Play match (Gazebo) | `br_match_gz.launch.xml`: autonomy plays a 3 minute match on fake hardware, the Gazebo window shows it |
 | `drive` | Play match (Gazebo, real drive) | `br_drive_gz.launch.xml`: autonomy plays a 3 minute match, the E12 tracker drives the Gazebo robot through `cmd_vel` (ground, ramp, L1, L2 by the fake mechanism climb), the Gazebo window shows it. Env: `BR_TEAM`, `BR_ZONE`, `BR_GUI`, `BR_RVIZ`, `BR_LIDAR`, `BR_T_END` |
+| `carto_gz` | Play match (Gazebo + Cartographer) | `br_drive_gz.launch.xml` with `pose_source:=cartographer lidar_mode:=3d`: the pose comes from Cartographer 3D on the frozen sim map (`BR_PBSTREAM`, default `~/br_stack/maps/abu2027_sim_3d.pbstream`, run `map_gz` first), the pose error against the Gazebo truth is logged. Env: `BR_TEAM`, `BR_ZONE`, `BR_GUI`, `BR_RVIZ`, `BR_T_END`, `BR_PBSTREAM` |
+| `map_gz` | Map the field (Gazebo) | `br_map_gz.launch.xml`: a scripted route over ground, ramp, L1 and L2 (tracker chain only) while Cartographer 3D maps, then `finish_trajectory` and `write_state` to `BR_PBSTREAM`. About 6 minutes, needs 2000 MB RAM free |
 | `vision` | Camera / vision test | `br_vision.launch.xml` with the synthetic image publisher and a rate check of `/br/vision/sky_tops` |
 | `carto` | Cartographer check | `cartographer_node` with `br_autonomy/lua/br_localize_3d.lua` for 12 s, shows the log tail |
 | `stop` | Stop everything | stops only the process groups recorded by this launcher, after a question |

@@ -130,7 +130,7 @@ void TrModel::poll(br::WorldState& truth, double now, const BrRequest& req){
 		wake_ = now + cfg_.reaction_s;
 	}
 	if(busy_) return;
-	if(!must_started_ && mandate_t_ >= 0 && now + 1e-12 >= mandate_t_ + cfg_.reaction_s &&
+	if(cfg_.fetch_mustika && !must_started_ && mandate_t_ >= 0 && now + 1e-12 >= mandate_t_ + cfg_.reaction_s &&
 	   truth.mustika == br::MustikaState::OnPillar){
 		trip_ = Trip{now + tim_.mustika_fetch_s * rng_.lognormal(sigma_), 0, 0, true};
 		busy_ = true;

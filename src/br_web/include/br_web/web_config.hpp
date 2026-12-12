@@ -31,6 +31,7 @@ struct tWebConfig{
 	int i32Nice = 10;
 	bool bMatchMode = false;
 	std::string sTeam = "blue";
+	std::string sMaxTier = "L1";			// L1 | L2, {max_tier} in the profile commands (the Launch page changes it for the next start)
 	double f64RequiresDelay = 4.0;		// s to wait after starting a required profile
 	double f64TermAfter = 5.0;			// s from SIGINT to SIGTERM
 	double f64KillAfter = 10.0;			// s from SIGINT to SIGKILL

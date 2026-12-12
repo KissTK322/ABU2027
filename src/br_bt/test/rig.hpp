@@ -21,14 +21,15 @@ struct Rig {
 	BT::BehaviorTreeFactory factory;
 	BT::Tree tree;
 
-	explicit Rig(const std::string& strategy = "lookahead", br::Team team = br::Team::Blue){
-		ctx = br_bt::BrContext::fromConfigDir(BR_CORE_CONFIG_DIR, team, br_bt::BrParams{}, strategy);
+	explicit Rig(const std::string& strategy = "lookahead", br::Team team = br::Team::Blue, br_bt::BrParams params = {}, const std::string& max_tier = "L2"){
+		ctx = br_bt::BrContext::fromConfigDir(BR_CORE_CONFIG_DIR, team, params, strategy, max_tier);
 		br::WorldState truth = br::makeInitialWorld(ctx->spec, team);
 		std::vector<MockBackend::Climb> climbs;
 		for(br::Tier t : {br::Tier::L1, br::Tier::L2})
 			for(const auto& c : ctx->router.grid(t).connectors())
 				if(c.kind == "mech") climbs.push_back({t, c.to_tier, c.from_pose, c.to_pose});
 		mock = std::make_shared<MockBackend>(truth, climbs, ctx->spec.poi("transfer").pose, ctx->spec.poi("central_pillar").pose);
+		mock->rules = ctx->rules;
 		br_bt::registerBrNodes(factory, mock, ctx);
 		tree = factory.createTreeFromFile(treePath());
 	}

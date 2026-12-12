@@ -1,17 +1,21 @@
 <?xml version="1.0"?>
-<!-- Builder Robot for Gazebo Harmonic: box W x W, holonomic (VelocityControl), lidar 2d or 3d, imu, camera -->
+<!-- Builder Robot for Gazebo Harmonic: box W x W, holonomic
+	(VelocityControl), lidar 2d or 3d, imu, camera -->
 <robot name="br" xmlns:xacro="http://www.ros.org/wiki/xacro">
-	<!-- footprint_width: grid_params.yaml footprint_width of br_core (0.70 placeholder) -->
+	<!-- footprint_width: grid_params.yaml value of br_core (0.70, a guess) -->
 	<xacro:arg name="footprint_width" default="0.70"/>
 	<xacro:arg name="body_height" default="0.4"/>
-	<!-- base_link is the lidar head (like the real robot), this height is above the floor -->
+	<!-- base_link is the lidar head (like the real
+		robot), this height is above the floor -->
 	<xacro:arg name="base_link_height" default="0.5"/>
 	<xacro:arg name="lidar_mode" default="2d"/>
-	<!-- viewer true: no collision, no velocity control, no odometry, no sensors (match_gz mode moves the model by set_pose) -->
+	<!-- viewer true: no collision, no velocity control, no odometry,
+		no sensors (match_gz mode moves the model by set_pose) -->
 	<xacro:arg name="viewer" default="false"/>
 	<xacro:property name="viewer" value="${'$(arg viewer)' == 'true'}"/>
 	<xacro:arg name="camera_params" default="$(find br_gz)/config/camera.yaml"/>
-	<!-- camera false: no camera sensor (the camera is most of the CPU of the gz server on a PC without a GPU) -->
+	<!-- camera false: no camera sensor (the camera is most
+		of the CPU of the gz server on a PC without a GPU) -->
 	<xacro:arg name="camera" default="true"/>
 
 	<xacro:property name="W" value="$(arg footprint_width)"/>
@@ -211,7 +215,8 @@
 		</gazebo>
 	</xacro:if>
 	<xacro:if value="${'$(arg lidar_mode)' == '3d'}">
-		<!-- WLR-722Z like: 16 beams, -15 .. +15 deg, 10 Hz, fewer horizontal samples than the real one -->
+		<!-- WLR-722Z like: 16 beams, -15 .. +15 deg, 10
+			Hz, fewer horizontal samples than the real one -->
 		<gazebo reference="lidar_link">
 			<sensor name="lidar" type="gpu_lidar">
 				<always_on>true</always_on>

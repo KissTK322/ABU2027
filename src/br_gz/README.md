@@ -45,7 +45,7 @@ the scan are not empty. It waits until 2000 MB of RAM are free first.
 
 ## Related ROS topics
 ### Published topics (bridge, `config/bridge*.yaml`)
-- `/clock` `/odom` (nav_msgs/Odometry, 50 Hz) `/tf` (odom -> base_link) `/imu` (100 Hz)
+- `/clock` `/odom` (nav_msgs/Odometry, 50 Hz) `/tf` (odom -> base_link) `/imu` (50 Hz, made by `br_gz_imu` from the gz odometry, the gz sensor is `/imu_gz`)
 - `/scan` (2d, LaserScan 10 Hz, frame lidar_link) or `/cloud` (3d, PointCloud2 10 Hz, 16 x 360 points, frame lidar_link)
 - `/image_raw` (640 x 360, 10 Hz) `/camera_info` (frame camera_optical_frame)
 - `/robot_description` and the static TF of the robot from robot_state_publisher
@@ -54,7 +54,7 @@ the scan are not empty. It waits until 2000 MB of RAM are free first.
 
 ## Files
 - `worlds/abu_2027.sdf` world (physics, systems, floor, field, blocks)
-- `models/abu2027` field mesh, `models/earth_red`, `earth_blue`, `sky_block`
+- `models/abu2027` field mesh, `models/earth_red`, `earth_blue`, `sky_block`, `mustika`, `carry_earth_red`, `carry_earth_blue`, `carry_sky`, `config/gui.config` gz GUI
 - `urdf/br.urdf.xacro` robot (args `footprint_width`, `body_height`, `base_link_height`, `lidar_mode`, `camera_params`), `urdf/field.urdf` field mesh for RViz
 - `config/bridge.yaml` common bridge, `bridge_2d.yaml`, `bridge_3d.yaml` lidar topic
 - `config/camera.yaml` camera, `config/spawn.yaml` start poses (from `br_core/config/field_2027.yaml`)
@@ -69,7 +69,7 @@ gz sim server only (bridge, RViz and the test tools not counted), pidstat 1 s x 
 | 3d (16 x 360, 10 Hz) | 137 % of one core | 640 MB | 0.97 |
 
 Most of the CPU is the camera (software rendering): with 320 x 180 the 2d mode needs 71 %. The ros side rates seen with
-`ros2 topic hz`: scan or cloud 9.8 Hz, imu 98 Hz, odom 50 Hz.
+`ros2 topic hz`: scan or cloud 9.8 Hz, imu 50 Hz, odom 50 Hz.
 
 ## Known limits
 - Camera: gz publishes 640 x 360 at 9.7 Hz (97 messages in 10 s), but `ros2 topic hz` (Python subscriber, 0.7 MB images)
@@ -100,19 +100,26 @@ Arguments: `team`, `zone` (0 start_A, 1 start_B), `gui` (true), `rviz` (false), 
 - Blocks: `/br/world` is compared with the last message. A new layer on a spot creates an Earth or Sky model at the spot centre
   (spot poses from `field_2027.yaml` through the br_core FieldSpec, red is mirrored; Earth 0.35 m, Sky 0.20 m, tier z plus the layers
   below; Sky is flipped when the placing team is blue). `/world/abu_2027/create` and `/remove` are used, a name map makes it idempotent
-  and it retries when the world is not up yet. Mustika is not shown.
+  and it retries when the world is not up yet.
+- Carried blocks: the `carry` list of `/br/world` (1 Earth, 2 Sky, two slots) makes the entities `carry_<slot>_<n>` (models `carry_earth_red`, `carry_earth_blue`, `carry_sky`,
+  not static, no gravity, no collision) on the robot top, 0.2 m to the rear and to the front of base_link. `br_gz_bridge` moves them with one `set_pose_vector` call per tick
+  and removes them when the carry list changes (a PLACE creates the tower block as before). In `br_drive_gz` the same code runs (pose from TF, tilt on the ramp). The 2d lidar
+  plane (0.5 m) cuts these blocks, so a carried block shows in `/scan` at 0.1 to 0.4 m.
+- Mustika: the model `mustika` (0.21 m sphere, white with a blue and a yellow band) is in the world file on its pillar (0, 4.25, centre 0.605). `mustika_state` and
+  `carrying_mustika` of `/br/world` move it: 0 on the pillar, 1 at the Transfer Area (z 0.705), 2 or `carrying_mustika` on the robot top, 3 enshrined on the central pillar (z 1.805), 4 under the floor.
 - Fake TR (`fake_tr` in br_fake_hw): first delivery 8 s after the match start, then one Earth and one Sky every 12 s (divided by
   `time_scale`), up to 6 blocks. It publishes `/br/transfer_area` (what br_autonomy reads) and takes blocks out when the BR carry grows.
   `br_gz_bridge` follows `/br/transfer_area`: a delivery removes one Earth of the team storage or one Sky of the Sky grid and creates
   it in the Transfer Area, a pick removes it again.
 - Heights: `base_link_height` 0.50 m (placeholder, same in br_fake_hw, br_autonomy and the xacro), so the model origin is the tier floor plus 0.50.
 - GUI: `gz sim -g` draws the 3D scene on this VM with `MESA_LOADER_DRIVER_OVERRIDE=kms_swrast` (the launch file sets it for the server and the GUI).
-  It costs about 2.5 cores. `rviz:=true` shows the robot box and the blocks as markers on `/br/gz_markers` (`rviz/br_match_gz.rviz`).
-- Test: `test/match_test.sh` (ctest `gz_match`) plays 60 s at time_scale 2, server only, and checks the model moves and reaches the L1 floor,
+  The stock gz GUI config cost about 3 cores, `config/gui.config` (3D scene only, 800 x 520, flat light, no shadows) with `gui_threads:=1` (llvmpipe threads of the GUI, `gui_config:=` to use another file) about 1 core. `rviz:=true` shows the robot box and the blocks as markers on `/br/gz_markers` (`rviz/br_match_gz.rviz`).
+- Test: `test/match_test.sh` (ctest `gz_match`) plays 60 s at time_scale 2, server only, and checks the model moves and reaches the L1 floor, a carried block (`carry_0_*`) rides on the robot top and moves with it,
   a block is created by a PLACE, the score is above 0, the TR blocks appear, and no process is left.
 
 ### Measured (GUI open, 30 s, 8 cores)
-gz GUI about 250 % of one core and 786 MB RSS, gz server 7 % and 347 MB, all ROS nodes together about 7 % and 350 MB.
+gz GUI stock config 314 % of one core and 793 MB RSS, with `config/gui.config` and `gui_threads:=1` 100 % and 712 MB. gz server 7 % in both, all ROS nodes together about 7 % and 350 MB.
+What helped: llvmpipe threads 8 -> 1 (314 -> 101 %), the small window and the 3D scene only plugins (291 -> 227 %). The `ogre` engine (97 %) and the field mesh LOD (27 k vertices) do not matter. The GUI renders as fast as it can, there is no frame rate setting in gz-gui, so the frame rate is lower than before. The server `state_hertz` is 10.
 
 ## Play match (Gazebo, real drive), `br_drive_gz.launch.xml` (phase B)
 Same autonomy as the match viewer, but nothing moves the model by set_pose: the E12 tracker (`iRob_maneuv3r_tracker`) drives the gz robot
@@ -132,11 +139,10 @@ the gz ground truth. Everything runs on the sim clock (`use_sim_time`, `/clock` 
   pose when z or the tilt are off by more than 3 mm / 0.004 rad (nothing on a flat tier), at most every 30 ms. The ramp slope gives the roll and pitch of the box.
   A robot put on another tier with a `set_pose` (tests) is detected by its height and the tier is taken over.
 - Tier parameter: the node holds the int parameter `tier` (0 ground, 1 L1, 2 L2) like the fake tracker did, `fake_mechanism` reads it before a climb and writes it after
-  (`tracker_node:=br_gz_terrain`). A write 1 <-> 2 moves the robot 0.9 m along its heading (the grid climb stations, outer 0.45 m outside the L2 edge, inner 0.45 m
+  (`tracker_node:=br_gz_terrain`). A write 1 <-> 2 moves the robot 0.9 m along its heading, smoothly over `climb_time` (1.6 s, smoothstep, so the IMU and the lidar see a motion, not a jump) (the grid climb stations, outer 0.45 m outside the L2 edge, inner 0.45 m
   inside) and sets z, 0 -> 1 (stairs) puts it on the Transfer Area (3.5, -1.5). The node follows the ramp ends by itself (y > 2.65 ground, y < -0.75 L1).
 - Collision: the robot model has the box collision again. `worlds/abu_2027.sdf` has the model `tier_walls`, static boxes on the sides of the solid blocks (L1 block 0.6 m high,
-  L2 block 0.9 m high, stairs front of the ramp column). A robot standing on a tier (body 0.02 m above its floor) is not blocked by the wall of its own tier. The ramp and the
-  Transfer Area gate have no wall. The block models (Earth, Sky) lost their collision, they are not simulated (pick, place and the TR deliveries are fake), otherwise the
+  L2 block 0.9 m high, stairs front of the ramp column). A robot standing on a tier (body 0.02 m above its floor) is not blocked by the wall of its own tier. The ramp has side rails (model `ramp_rails`, four tilted static boxes, inner faces at |x| 3.0 and 4.0, 0.5 m above the ramp surface). The robot keeps its yaw on the ramp, a 0.70 m square leaves 0.15 m each side, `test/drive_test.sh` measured a minimum of 0.139 m. The Transfer Area gate has no wall. The block models (Earth, Sky) lost their collision, they are not simulated (pick, place and the TR deliveries are fake), otherwise the
   BR stops at the first Earth that the fake TR puts in the Transfer Area, which is on the ramp route.
 - `br_gz_bridge` runs as `br_gz_blocks` with `follow_pose:=false` and `physics_step:=0`: only block creation and removal, no pose following.
 - Pick, place and climb are the fake mechanism, the TR is the fake TR (`br_fake_hw`), `time_scale` only speeds those two up, the robot drives at real speed.
@@ -150,4 +156,30 @@ the gz ground truth. Everything runs on the sim clock (`use_sim_time`, `/clock` 
   the L1 floor by `set_pose`, a 4 x 4 m loop around the L2 block) and path A on the ground (start zone, along the field to the ramp, up the ramp to the Transfer Area).
   Prints the max and mean distance of the gz robot pose to the polyline of the cell centres (limit 0.10 m), checks that the tracker reports done and the L1 floor at the end of the ramp.
 - `gz_drive_match` (`test/drive_test.sh`): a 90 s match with `time_scale:=2.0`. Checks the robot moves, reaches the L1 floor (z of the floor >= 0.59) with samples on the ramp line,
-  at least one PLACE entity, score > 0, TR blocks, no stray process.
+  the side clearance to the ramp rails above 0 (square robot with its yaw, measured min 0.139 m), at least one PLACE entity, score > 0, TR blocks, no stray process.
+
+## Cartographer in the loop (phase C), `br_map_gz.launch.xml` and `pose_source:=cartographer`
+Design: `ws/docs/design_gz_drive_carto.md`. Blue only (the sim map starts at the blue start_B pose).
+- **Map the field**: `ros2 launch br_gz br_map_gz.launch.xml` (about 8 minutes, 2000 MB RAM free). The tracker chain drives `scripts/br_map_route.sh`
+  (ground lap, ramp, L1 loop, L2 climb and loop, back down), `cartographer_node` maps with `br_autonomy/lua/br_map_3d_sim.lua`, at the end
+  `/finish_trajectory` and `/write_state` write `~/br_stack/maps/abu2027_sim_3d.pbstream` (8 MB). The tracker uses the gz truth (static `map -> odom`), Cartographer
+  publishes on `/tf_carto` and uses the gz odometry as wheel odometry, so the map is close to the truth. Without the odometry and with Cartographer in the drive loop the
+  robot got lost on the ramp (est 0.3 to 1 m ahead of the truth) and the map was warped.
+- **Localize**: `br_drive_gz.launch.xml pose_source:=cartographer lidar_mode:=3d` (the web profile `carto_gz`, launcher mode `carto_gz`). `br_localize_3d_sim.lua`
+  on the frozen map, lidar and IMU only. Frames: `map` (field) -> static -> `cmap` (Cartographer map, origin at start_B, z = 0.5) -> `odom` (Cartographer) -> `base_link` (gz).
+  The autonomy sends the zone pose relative to the map origin (`localization.origin`, `localization_origin` in `br_fake.launch.xml`; zeros on the real robot, where the
+  map starts at the field origin). `pose_check:=true` logs `POSE_CHECK` (mean / max xy error, max yaw, tier from z with the detector thresholds) against the gz truth.
+- **Sensors for Cartographer** (what was needed, found by replaying recorded runs):
+  - `/imu` is made from the gz odometry (`br_gz_imu`, low passed derivative). The gz IMU sensor shows the z / pitch set_pose teleports of `br_gz_terrain` as spikes
+    (78 % of the samples above 5 m/s^2 while driving, up to 250), and Cartographer then diverged (hybrid grid overflow). The climb is also smooth now (`climb_time`).
+  - `/cloud` is filtered (`br_gz_cloud_filter`, from `/cloud_raw`): inf / nan points out, range under 0.9 m out (the lidar sees the top of the 0.4 m body at 0.3 m), and only
+    one floor point in 100 is kept. With the whole flat floor (about 5000 of 5800 points) the scan matcher stays at the start pose while the robot drives away (the floor matches at
+    any xy). Without the floor the xy was good (0.04 to 0.1 m) but z drifted.
+- **Result** (this VM): ground localization works (test below, mean 0.07 m after 20 s). The ramp top and L1 / L2 do not: z is off by 0.2 to 0.4 m and the xy by 0.3 to 0.6 m
+  there (a plane and few vertical features, 16 beams of +-15 deg), the detector then sees the wrong tier. In a full match with `pose_source:=cartographer` the robot gets up the
+  ramp, misses the top, ends on the ground at (3.1, -1.3) while Cartographer says L1 and the match goes on with score 30 but mostly wrong tier. See `ws/docs/localization_howto.md`, section Simulation.
+- **Per-tier 2D fallback**: not built. The 2D lidar plane is at base_link height (0.5 m above the floor), on L1 it is at 1.1 m and on L2 at 1.4 m, above every wall of the field (outer wall
+  1.0 m, L2 block 0.9 m), so it sees nothing there and 2D maps of L1 and L2 cannot be made with this robot model.
+- CPU / RAM (30 s): `cartographer_node` 7 to 12 % of one core, RSS 96 to 137 MB; the whole mode (gz server 50 %, bridges, tracker, autonomy, Cartographer) about 1.2 cores, 1.3 GB RSS.
+  The target is the Orange Pi 5 Pro, not measured there.
+- Test `gz_localize` (`test/localize_test.sh`): frozen sim map, trajectory at start_B, tracker drives on the Cartographer pose for 20 s, mean pose error of the last 2 s under 0.15 m. Skipped (77) without the map.

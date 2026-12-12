@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<!-- Earth block, 0.35 m cube, blue team. The model origin is the cube centre -->
+<sdf version="1.9">
+  <model name="carry_earth_blue">
+    <static>false</static>
+    <!-- Carried copy: not static so set_pose moves
+    	it, no gravity, no collision (visual only) -->
+    <link name="body">
+      <gravity>false</gravity>
+      <inertial><mass>0.1</mass><inertia><ixx>0.001</ixx><iyy>0.001</iyy><izz>0.001</izz></inertia></inertial>
+      <visual name="visual">
+        <geometry><box><size>0.35 0.35 0.35</size></box></geometry>
+        <material>
+          <ambient>0.19 0.23 0.59 1</ambient>
+          <diffuse>0.19 0.23 0.59 1</diffuse>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>

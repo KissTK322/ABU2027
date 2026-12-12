@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<!-- Mustika ball, 0.21 m sphere, white with a blue
+	and a yellow band, the origin is the ball centre -->
+<sdf version="1.9">
+  <model name="mustika">
+    <static>false</static>
+    <!-- Not static so set_pose moves it, no gravity, no collision.
+    	The bands are thin ellipsoids, 1 cm out of the sphere -->
+    <link name="body">
+      <gravity>false</gravity>
+      <inertial><mass>0.1</mass><inertia><ixx>0.001</ixx><iyy>0.001</iyy><izz>0.001</izz></inertia></inertial>
+      <visual name="ball">
+        <geometry><sphere><radius>0.105</radius></sphere></geometry>
+        <material>
+          <ambient>0.96 0.96 0.94 1</ambient>
+          <diffuse>0.96 0.96 0.94 1</diffuse>
+        </material>
+      </visual>
+      <visual name="blue_band">
+        <geometry><ellipsoid><radii>0.108 0.108 0.04</radii></ellipsoid></geometry>
+        <material>
+          <ambient>0.19 0.23 0.59 1</ambient>
+          <diffuse>0.19 0.23 0.59 1</diffuse>
+        </material>
+      </visual>
+      <visual name="yellow_band">
+        <pose>0 0 0 1.0472 0 0</pose>
+        <geometry><ellipsoid><radii>0.108 0.108 0.04</radii></ellipsoid></geometry>
+        <material>
+          <ambient>0.95 0.78 0.15 1</ambient>
+          <diffuse>0.95 0.78 0.15 1</diffuse>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>

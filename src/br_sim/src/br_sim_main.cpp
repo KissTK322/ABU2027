@@ -30,7 +30,7 @@ struct BtAgg {
 };
 
 const char* kUsage =
-	"usage: br_sim --scenario <yaml> [--strategy greedy|lookahead|script|script+greedy] [--depth N] [--beam N]\n"
+	"usage: br_sim --scenario <yaml> [--strategy greedy|lookahead|script|script+greedy] [--depth N] [--beam N] [--max-tier L1|L2]\n"
 	"              [--runs N] [--seed S] [--out summary.json] [--timeline runs.csv] [--timeline-runs N] [--scores per_run.csv]\n"
 	"              [--sweep key=a:b:step[,key2=v1|v2|v3...]] [--engine planner|bt] [--bt-time table|route] [--bt-block-min-height N] [--threads N] [--quiet]\n"
 	"              [--field f.yaml] [--grid-params g.yaml] [--time-model t.yaml] [--planner p.yaml]\n"
@@ -74,7 +74,7 @@ int main(int argc, char** argv){
 	std::string scenario_arg, strategy, out_path, timeline_path, scores_path, sweep, engine = "planner";
 	std::string bt_time = "table";
 	int bt_block = 4;
-	std::string field, grid, time_model, planner_yaml, team_arg;
+	std::string field, grid, time_model, planner_yaml, team_arg, max_tier_arg;
 	int runs = 1000, depth = -1, beam = -1, threads = 0, timeline_runs = 1;
 	uint64_t seed = 1;
 	double noise_scale = -1;
@@ -90,6 +90,7 @@ int main(int argc, char** argv){
 			else if(a == "--strategy") strategy = val();
 			else if(a == "--depth") depth = std::stoi(val());
 			else if(a == "--beam") beam = std::stoi(val());
+			else if(a == "--max-tier") max_tier_arg = val();
 			else if(a == "--runs") runs = std::stoi(val());
 			else if(a == "--seed") seed = std::stoull(val());
 			else if(a == "--out") out_path = val();
@@ -146,6 +147,8 @@ int main(int argc, char** argv){
 		if(!strategy.empty()) rs.planner.strategy = strategy;
 		if(depth >= 0) rs.planner.depth = depth;
 		if(beam >= 0) rs.planner.beam = beam;
+		if(!max_tier_arg.empty()) rs.scenario.max_tier = max_tier_arg; // validated in SimResources
+		if(!rs.scenario.max_tier.empty()) rs.planner.max_tier = br::parseMaxTier(rs.scenario.max_tier);
 		rs.use_stairs = stairs;
 
 		McOptions mc;
@@ -175,6 +178,7 @@ int main(int argc, char** argv){
 						   m.team = br::toString(r.scenario.team);
 						   m.depth = r.planner.strategy == "greedy" ? 1 : r.planner.depth;
 						   m.beam = r.planner.beam;
+						   m.max_tier = br::toString(r.planner.max_tier);
 						   m.seed = seed;
 						   return m;
 					   };
@@ -188,11 +192,11 @@ int main(int argc, char** argv){
 			if(!scores_path.empty()){
 				std::ofstream f(scores_path);
 				if(!f) throw std::runtime_error("cannot write " + scores_path);
-				f << "run,seed,score,transfer,earth,sky,mustika,mandate,mustika_done,towers_l1,towers_l2\n";
+				f << "run,seed,score,transfer,earth,sky,mustika,mandate,mustika_done,towers_l1,towers_l2,sky_tops\n";
 				for(size_t i = 0; i < rr.size(); ++i){
 					const RunResult& r = rr[i];
 					f << i << "," << runSeed(seed, static_cast<int>(i)) << "," << r.score << "," << r.transfer << "," << r.earth << "," << r.sky << ","
-					  << r.mustika << "," << (r.mandate ? 1 : 0) << "," << (r.mustika_done ? 1 : 0) << "," << r.towers_l1 << "," << r.towers_l2 << "\n";
+					  << r.mustika << "," << (r.mandate ? 1 : 0) << "," << (r.mustika_done ? 1 : 0) << "," << r.towers_l1 << "," << r.towers_l2 << "," << r.sky_tops << "\n";
 				}
 			}
 			if(!timeline_path.empty()){

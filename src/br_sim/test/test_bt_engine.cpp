@@ -22,6 +22,7 @@ ResourceSpec makeSpec(const std::string& scenario_file, const std::string& strat
 	rs.tm = br::TimeModel::load(rs.time_path);
 	rs.planner = br::loadPlannerParams(rs.planner_path);
 	rs.planner.strategy = strategy;
+	rs.planner.max_tier = br::Tier::L2; // these tests play the full L2 game, L1 tests set it themselves
 	return rs;
 }
 
@@ -110,4 +111,34 @@ TEST(BtEngine, GreedyStatisticallyClose){
 		sb += b.score;
 	}
 	EXPECT_NEAR(sb / n, sp / n, 0.12 * (sp / n)) << "planner mean " << sp / n << " bt mean " << sb / n;
+}
+
+// max_tier L1: the BT engine plays ground and L1 only
+TEST(BtEngineL1, NeverClimbsAndSequenceEqualsPlanner){
+	ResourceSpec rs = makeSpec("tr_follow_no_opp.yaml", "lookahead", 0.0);
+	rs.planner.max_tier = br::Tier::L1;
+	SimResources res(rs);
+	for(uint64_t s = 1; s <= 3; ++s){
+		const uint64_t seed = runSeed(s, 0);
+		const RunResult p = runPlannerEngine(res, seed, true);
+		const RunResult b = runBtEngine(res, seed, true);
+		EXPECT_EQ(b.violations, 0) << (b.violation_msgs.empty() ? "" : b.violation_msgs[0]);
+		EXPECT_EQ(b.towers_l2, 0);
+		EXPECT_EQ(b.mustika, 0);
+		for(const auto& row : b.timeline){
+			if(row.actor != "BR") continue;
+			EXPECT_NE(row.action, "ClimbUp");
+			EXPECT_NE(row.action, "GetMustika");
+			EXPECT_NE(row.action, "Enshrine");
+		}
+		RunResult pc = p, bc = b;
+		const double cut_s = rs.planner.park_window_s + 22.0; // the last picks are decided near the end, BT latency moves them
+		auto cut = [cut_s](RunResult& r) {
+					   while(!r.timeline.empty() && r.timeline.back().t > 180.0 - cut_s) r.timeline.pop_back();
+				   };
+		cut(pc);
+		cut(bc);
+		const auto sp = actionSeq(pc), sb = actionSeq(bc);
+		EXPECT_EQ(sp, sb) << "seed " << s << ": " << firstDiff(sp, sb);
+	}
 }

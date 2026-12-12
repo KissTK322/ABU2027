@@ -47,7 +47,8 @@ class BrAutonomyNode : public rclcpp::Node{
 		);
 
 		/* PARAMETERS */
-		std::string sTeam, sStrategy, sConfigDir, sTreeFile;
+		std::string sMaxTier;
+		std::string sTeam, sStrategy, sConfigDir, sTreeFile, sTierSource;
 		double f64TEnd, f64BaseLinkHeight;
 
 		declare_parameter("team", "blue");
@@ -55,6 +56,9 @@ class BrAutonomyNode : public rclcpp::Node{
 
 		declare_parameter("strategy", "");
 		get_parameter("strategy", sStrategy);
+
+		declare_parameter("max_tier", ""); // "" = planner.yaml (default L1), L1 | L2 overrides it
+		get_parameter("max_tier", sMaxTier);
 
 		declare_parameter("config_dir", "");
 		get_parameter("config_dir", sConfigDir);
@@ -95,6 +99,25 @@ class BrAutonomyNode : public rclcpp::Node{
 
 		declare_parameter("tier_z_tol", bp.tier_z_tol);
 		get_parameter("tier_z_tol", bp.tier_z_tol);
+
+		// Tier source: events (state changed by BT events, z only warns) or z (old mode)
+		declare_parameter("tier_source", "events");
+		get_parameter("tier_source", sTierSource);
+
+		declare_parameter("tier_suspect_window_s", bp.tier_suspect_window_s);
+		get_parameter("tier_suspect_window_s", bp.tier_suspect_window_s);
+
+		declare_parameter("tier_suspect_margin_m", bp.tier_suspect_margin_m);
+		get_parameter("tier_suspect_margin_m", bp.tier_suspect_margin_m);
+
+		declare_parameter("tier_confirm_wait_s", bp.tier_confirm_wait_s);
+		get_parameter("tier_confirm_wait_s", bp.tier_confirm_wait_s);
+
+		if(sTierSource != "events" && sTierSource != "z"){
+			RCLCPP_FATAL(this->get_logger(), "tier_source must be events or z, got '%s'", sTierSource.c_str());
+			return;
+		}
+		bp.tier_from_z = sTierSource == "z";
 
 		declare_parameter("nav_timeout_factor", bp.nav_timeout_factor);
 		get_parameter("nav_timeout_factor", bp.nav_timeout_factor);
@@ -163,6 +186,9 @@ class BrAutonomyNode : public rclcpp::Node{
 		declare_parameter("localization.finish_service", rp.loc.finish_service);
 		get_parameter("localization.finish_service", rp.loc.finish_service);
 
+		declare_parameter("localization.origin", rp.loc.origin);
+		get_parameter("localization.origin", rp.loc.origin);
+
 		declare_parameter("localization.timeout_s", rp.loc.timeout_s);
 		get_parameter("localization.timeout_s", rp.loc.timeout_s);
 
@@ -172,7 +198,7 @@ class BrAutonomyNode : public rclcpp::Node{
 				sConfigDir = ament_index_cpp::get_package_share_directory("br_core") + "/config";
 			if(sTreeFile.empty())
 				sTreeFile = ament_index_cpp::get_package_share_directory("br_bt") + "/trees/br_main.xml";
-			ctx = br_bt::BrContext::fromConfigDir(sConfigDir, br::parseTeam(sTeam), bp, sStrategy);
+			ctx = br_bt::BrContext::fromConfigDir(sConfigDir, br::parseTeam(sTeam), bp, sStrategy, sMaxTier);
 		}catch(const std::exception& e){
 			RCLCPP_FATAL(
 				this->get_logger(),
@@ -183,6 +209,8 @@ class BrAutonomyNode : public rclcpp::Node{
 			return;
 		}
 		ctx->world.t_end = f64TEnd;
+		RCLCPP_INFO(this->get_logger(), "max_tier %s", br::toString(ctx->rules.max_tier));
+		set_parameter(rclcpp::Parameter("max_tier", std::string(br::toString(ctx->rules.max_tier)))); // the effective value
 		backend = std::make_shared<RosBackend>(
 			*this,
 			rp,
@@ -307,8 +335,20 @@ class BrAutonomyNode : public rclcpp::Node{
 			if(pubPlanned->get_subscription_count() > 0) pubPlanned->publish(backend->lastPath());
 		}
 
-		// Check tier from z, warn if the BT disagrees for 2 s (docs/design.md D5.4)
-		if(backend->localizationOk()){
+		// z sanity check, never changes the tier (docs/design.md D5.4)
+		if(!ctx->params.tier_from_z){
+			ctx->checkTierZ(*backend);
+			if(ctx->localization_suspect)
+				RCLCPP_WARN_THROTTLE(
+					this->get_logger(),
+					*get_clock(),
+					5000,
+					"localization_suspect: z %.2f m, the tier state %s has its floor at %.2f m (tier kept)",
+					backend->poseZ() - ctx->params.base_link_height,
+					br::toString(ctx->world.br.tier),
+					ctx->tierZ(ctx->world.br.tier)
+				);
+		}else if(backend->localizationOk()){ // old mode: z -> tier, warn if the BT disagrees for 2 s
 			const br::Tier tierDet = detector->update(backend->poseZ(), f64Now);
 			if(ctx->t0 >= 0 && tierDet != ctx->world.br.tier){
 				if(f64DisagreeSince < 0) f64DisagreeSince = f64Now;
@@ -348,6 +388,7 @@ class BrAutonomyNode : public rclcpp::Node{
 		msgWorld.match_time = static_cast<float>(w.t);
 		msgWorld.team = static_cast<uint8_t>(w.team);
 		msgWorld.br_tier = static_cast<uint8_t>(w.br.tier);
+		msgWorld.localization_suspect = ctx->localization_suspect;
 		msgWorld.br_pose.x = w.br.pose.x;
 		msgWorld.br_pose.y = w.br.pose.y;
 		msgWorld.br_pose.theta = w.br.pose.yaw;
@@ -497,7 +538,15 @@ class BrAutonomyNode : public rclcpp::Node{
 				w.mustika = static_cast<br::MustikaState>(y["mustika"].as<int>());
 				sApplied += "mustika ";
 			}
-			if(sApplied.empty()) throw std::runtime_error("no known key (spot, transfer, carry, mandate_met, mustika)");
+			if(y["tier"]){
+				// Operator forces the tier state, the grid follows it
+				const std::string t = y["tier"].as<std::string>();
+				if(t != "ground" && t != "L1" && t != "L2") throw std::runtime_error("tier must be ground, L1 or L2");
+				if(t == "L2" && !ctx->rules.l2Allowed()) throw std::runtime_error("tier L2 refused: max_tier is L1");
+				ctx->setTier(*backend, t == "L2" ? br::Tier::L2 : t == "L1" ? br::Tier::L1 : br::Tier::Ground, "operator");
+				sApplied += "tier ";
+			}
+			if(sApplied.empty()) throw std::runtime_error("no known key (spot, transfer, carry, mandate_met, mustika, tier)");
 			br::touch(w);
 			ctx->syncGrids();
 			r->ok = true;

@@ -46,6 +46,10 @@ tWebConfig web_loadConfig(const std::string &path){
 		cfg.i32Nice = root["nice"].as<int>(cfg.i32Nice);
 		cfg.bMatchMode = root["match_mode"].as<bool>(cfg.bMatchMode);
 		cfg.sTeam = root["team"].as<std::string>(cfg.sTeam);
+		cfg.sMaxTier = root["max_tier"].as<std::string>(cfg.sMaxTier);
+		if(cfg.sMaxTier != "L1" && cfg.sMaxTier != "L2"){
+			throw std::runtime_error("max_tier must be L1 or L2, got " + cfg.sMaxTier);
+		}
 		cfg.f64RequiresDelay = root["requires_delay"].as<double>(cfg.f64RequiresDelay);
 		cfg.f64TermAfter = root["term_after"].as<double>(cfg.f64TermAfter);
 		cfg.f64KillAfter = root["kill_after"].as<double>(cfg.f64KillAfter);

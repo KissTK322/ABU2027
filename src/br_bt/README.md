@@ -11,3 +11,6 @@ Test :
 ```
 colcon test --packages-select br_bt
 ```
+
+`BrContext` takes `max_tier` from `PlannerParams` (`planner.yaml`, default L1; `fromConfigDir(..., max_tier)` overrides it). With L1 the
+nodes refuse climb, Mustika and L2 actions (`checkLegal`) and `setTier(L2)` / `ActivateTierGrid L2` are ignored.

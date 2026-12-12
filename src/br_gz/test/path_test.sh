@@ -1,8 +1,10 @@
 #!/bin/bash
-# Headless test of br_drive_gz without the autonomy: the E12 tracker follows paths made by br_traj, gz server only
+# Headless test of br_drive_gz without the autonomy: the
+# E12 tracker follows paths made by br_traj, gz server only
 # path B: on L1 (the robot is put there with set_pose), a loop around L2
 # path A: on the ground, from the start zone to the ramp and up to the Transfer Area
-# prints the max and mean distance of the gz robot pose to the polyline of the cell centres, checks that the tracker says done
+# prints the max and mean distance of the gz robot pose to the
+# polyline of the cell centres, checks that the tracker says done
 # usage: path_test.sh [max_err]   (default 0.10 m)
 MAX_ERR=${1:-0.10}
 export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-76}
@@ -148,7 +150,8 @@ done
 if [ "$READY" = 1 ]; then ok "robot is in the gz world ($P)"; else bad "robot did not appear"; exit 1; fi
 sleep 8
 
-# Path B on L1: loop around the L2 block, start with set_pose on the L1 floor (z = 0.6 + 0.5)
+# Path B on L1: loop around the L2 block, start
+# with set_pose on the L1 floor (z = 0.6 + 0.5)
 br_set_pose 2.0 2.0 1.1 0.0
 sleep 3
 read -r X Y Z YAW <<< "$(br_pose)"

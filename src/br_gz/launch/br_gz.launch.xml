@@ -1,23 +1,39 @@
-<!-- BR in the ABU 2027 field, Gazebo Harmonic: world, robot, bridge, static map -> odom, RViz
-	lidar_mode 2d (LaserScan /scan) or 3d (16 beam PointCloud2 /cloud), team blue|red, zone A|B (start_A, start_B) or R (L1_retry, on L1)
-	gui:=true also opens the gz GUI (gz sim -g), the server always runs headless; rviz:=true opens RViz
-	spawn pose = config/spawn.yaml, base_link_height = lidar height above the floor (the BR stack param of the same name)
+<!-- BR in the ABU 2027 field, Gazebo Harmonic:
+	world, robot, bridge, static map -> odom, RViz
+	lidar_mode 2d (LaserScan /scan) or 3d (16 beam PointCloud2 /cloud),
+	team blue|red, zone A|B (start_A, start_B) or R (L1_retry, on L1)
+	gui:=true also opens the gz GUI (gz sim -g), the
+	server always runs headless; rviz:=true opens RViz
+	spawn pose = config/spawn.yaml, base_link_height = lidar
+	height above the floor (the BR stack param of the same name)
 	footprint_width = grid_params.yaml footprint_width of br_core -->
 <launch>
 	<arg name="lidar_mode" default="2d"/>
 	<arg name="team" default="blue"/>
 	<arg name="zone" default="B"/>
 	<arg name="gui" default="false"/>
+	<!-- gz GUI config: 3D scene only, small window, light scene -->
+	<arg name="gui_config" default="$(find-pkg-share br_gz)/config/gui.config"/>
+	<!-- llvmpipe threads of the GUI, 1 is about 1
+		core, 8 (all cores) is about 2.5 cores -->
+	<arg name="gui_threads" default="1"/>
 	<arg name="rviz" default="false"/>
 	<arg name="footprint_width" default="0.70"/>
 	<arg name="base_link_height" default="0.50"/>
-	<!-- camera false: no camera sensor, saves most of the CPU (nothing reads the image in br_drive_gz) -->
+	<!-- camera false: no camera sensor, saves most of
+		the CPU (nothing reads the image in br_drive_gz) -->
 	<arg name="camera" default="true"/>
-	<!-- This PC has only the virtual VMware GPU (SVGA3D), it renders black. kms_swrast gives llvmpipe -->
+	<!-- This PC has only the virtual VMware GPU (SVGA3D),
+		it renders black. kms_swrast gives llvmpipe -->
 	<arg name="software_render" default="true"/>
 	<arg name="spawn_delay" default="6.0"/>
 	<arg name="static_map_odom" default="true"/>
-	<!-- viewer true (br_match_gz): kinematic model, no sensors, no bridges, no sim time, the pose comes from br_gz_bridge -->
+	<!-- 3D lidar filter: self hits of the body are inside 0.9 m, the flat floor
+		points pin the Cartographer scan matcher, keep one in cloud_floor_keep -->
+	<arg name="cloud_min_range" default="0.9"/>
+	<arg name="cloud_floor_keep" default="100"/>
+	<!-- viewer true (br_match_gz): kinematic model, no sensors,
+		no bridges, no sim time, the pose comes from br_gz_bridge -->
 	<arg name="viewer" default="false"/>
 	<let name="sim_time" value="$(eval '&quot;$(var viewer)&quot; != &quot;true&quot;')"/>
 	<arg name="world" default="$(find-pkg-share br_gz)/worlds/abu_2027.sdf"/>
@@ -35,15 +51,16 @@
 
 	<set_env name="GZ_SIM_RESOURCE_PATH" value="$(find-pkg-share br_gz)/models:$(env GZ_SIM_RESOURCE_PATH '')"/>
 
-	<!-- Gazebo server and GUI, the render driver switch covers them (RViz needs the normal driver). Tested: the gz GUI draws the 3D scene with kms_swrast too -->
+	<!-- Gazebo server and GUI, the render driver switch covers them (RViz needs the
+		normal driver). Tested: the gz GUI draws the 3D scene with kms_swrast too -->
 	<group if="$(var software_render)">
 		<set_env name="MESA_LOADER_DRIVER_OVERRIDE" value="kms_swrast"/>
 		<executable cmd="gz sim -s -r --headless-rendering $(var world)" output="screen"/>
-		<executable cmd="gz sim -g" output="screen" if="$(var gui)"/>
+		<executable cmd="env LP_NUM_THREADS=$(var gui_threads) gz sim -g --gui-config $(var gui_config)" output="screen" if="$(var gui)"/>
 	</group>
 	<group unless="$(var software_render)">
 		<executable cmd="gz sim -s -r --headless-rendering $(var world)" output="screen"/>
-		<executable cmd="gz sim -g" output="screen" if="$(var gui)"/>
+		<executable cmd="env LP_NUM_THREADS=$(var gui_threads) gz sim -g --gui-config $(var gui_config)" output="screen" if="$(var gui)"/>
 	</group>
 
 
@@ -69,7 +86,22 @@
 		<param name="use_sim_time" value="$(var sim_time)"/>
 	</node>
 
-	<!-- Gazebo odometry starts in the field frame, so map -> odom is identity until a localization replaces it -->
+
+
+	<!-- IMU for Cartographer from the gz odometry (the gz sensor is /imu_gz) -->
+	<node pkg="br_gz" exec="br_gz_imu" name="br_gz_imu" output="screen" unless="$(var viewer)">
+		<param name="use_sim_time" value="$(var sim_time)"/>
+	</node>
+
+	<!-- 3D lidar: inf and nan points out, /cloud_raw -> /cloud -->
+	<node pkg="br_gz" exec="br_gz_cloud_filter" name="br_gz_cloud_filter" output="screen" if="$(eval '&quot;$(var lidar_mode)&quot; == &quot;3d&quot; and &quot;$(var viewer)&quot; != &quot;true&quot;')">
+		<param name="min_range" value="$(var cloud_min_range)"/>
+		<param name="floor_keep" value="$(var cloud_floor_keep)"/>
+		<param name="use_sim_time" value="$(var sim_time)"/>
+	</node>
+
+	<!-- Gazebo odometry starts in the field frame, so map
+		-> odom is identity until a localization replaces it -->
 	<node pkg="tf2_ros" exec="static_transform_publisher" name="map_to_odom" if="$(eval '&quot;$(var static_map_odom)&quot; == &quot;true&quot; and &quot;$(var viewer)&quot; != &quot;true&quot;')"
 		args="--frame-id map --child-frame-id odom">
 		<param name="use_sim_time" value="$(var sim_time)"/>

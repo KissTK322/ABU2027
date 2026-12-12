@@ -10,6 +10,9 @@
 	The mechanism action server and the start/freeze GPIO node belong to the hardware team and are not started here -->
 <launch>
 	<arg name="team" default="blue"/>
+	<!-- max_tier L1|L2 overrides planner.yaml (default L1: ground and L1 only). Empty = planner.yaml.
+		The default reads BR_MAX_TIER, so launch files that include this one (br_gz) can be switched without an edit -->
+	<arg name="max_tier" default="$(env BR_MAX_TIER '')"/>
 	<arg name="match_mode" default="true"/>
 	<arg name="localization_mode" default="none"/>
 	<arg name="with_tracker" default="false"/>
@@ -27,6 +30,7 @@
 		<node pkg="br_autonomy" exec="br_autonomy_node" name="br_autonomy_node" output="screen">
 			<param from="$(var params_file)"/>
 			<param name="team" value="$(var team)" type="str"/>
+			<param name="max_tier" value="$(var max_tier)" type="str"/>
 			<param name="match_mode" value="$(var match_mode)"/>
 			<param name="base_link_height" value="$(var base_link_height)"/>
 			<param name="localization.mode" value="$(var localization_mode)" type="str"/>

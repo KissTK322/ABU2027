@@ -57,7 +57,9 @@ class WaitForTransferAction : public BrStateful {
 	double t_start_ = 0, timeout_ = 10, assume_wait_ = 0;
 };
 
-// Set the believed tier (ground, L1, L2 or auto) and update the dynamic grid layer
+// Makes the grid of the tier state active and updates the dynamic grid layer
+// Events mode: the port never changes the state
+// tier_from_z: sets the believed tier (ground, L1, L2 or auto)
 class ActivateTierGridAction : public BrSync {
 	public:
 	using BrSync::BrSync;
@@ -65,7 +67,9 @@ class ActivateTierGridAction : public BrSync {
 	BT::NodeStatus tick() override;
 };
 
-// Wait until poseZ() - base_link_height matches the tier surface z. FAILURE on timeout
+// Events mode: SUCCESS when the tier state is the asked tier, z only warns
+// FAILURE only if the state is another tier
+// tier_from_z: wait for z to match the floor, FAILURE on timeout
 class ConfirmTierAction : public BrStateful {
 	public:
 	using BrStateful::BrStateful;

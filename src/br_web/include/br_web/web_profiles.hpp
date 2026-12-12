@@ -6,6 +6,7 @@
 
 #include <functional>
 #include <map>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -53,6 +54,10 @@ class WebProfiles{
 		std::string web_tail(const std::string &name, int lines) const;
 		const std::vector<tWebProfile> &web_list() const;
 
+		// max_tier L1 or L2 for the next start of a profile, {max_tier} in the commands
+		bool web_setMaxTier(const std::string &tier);
+		std::string web_maxTier() const;
+
 	private:
 		struct tRun{
 			eWebState state = eWebState::Stopped;
@@ -77,6 +82,8 @@ class WebProfiles{
 		WebForkServer *forkServer;
 		std::function<double()> clock;
 		std::map<std::string, tRun> mRuns;
+		mutable std::mutex mtxTier;
+		std::string sMaxTier;
 };
 
 #endif

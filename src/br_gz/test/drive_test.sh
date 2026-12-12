@@ -1,8 +1,12 @@
 #!/bin/bash
-# Headless test of br_drive_gz: the autonomy plays a short match, the E12 tracker drives the gz robot, gz server only
-# plays the whole 90 s (sim time) match, time_scale 2 only speeds up the fake mechanism and TR
-# checks: the robot moves and reaches the L1 floor (z of the floor >= 0.59) through the ramp (z of the floor between 0.1 and 0.5
-# seen on the ramp), a block is created by a PLACE, /br/world score > 0, the TR blocks appear, no stray process
+# Headless test of br_drive_gz: the autonomy plays a short
+# match, the E12 tracker drives the gz robot, gz server only
+# plays the whole 90 s (sim time) match, time_scale
+# 2 only speeds up the fake mechanism and TR
+# checks: the robot moves and reaches the L1 floor (z of the floor
+# >= 0.59) through the ramp (z of the floor between 0.1 and 0.5
+# seen on the ramp), a block is created by a PLACE, /br/world
+# score > 0, the TR blocks appear, no stray process
 export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-77}
 export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
 LOG=$(mktemp -d /tmp/br_gz_drive_XXXXXX)
@@ -44,13 +48,24 @@ br_pose(){
 # Pose stream of the model br, one "x y z" line per message
 br_stream(){
 	timeout "$1" gz topic -e -t /world/$WORLD/dynamic_pose/info 2>/dev/null | awk '
-		/^pose \{/ {inb=0; blk=1; next}
+		/^pose \{/ {inb=0; blk=1; inpos=0; inori=0; x=0; y=0; z=0; qx=0; qy=0; qz=0; qw=0; next}
 		blk && /name: "br"/ {inb=1}
-		blk && /position \{/ {inpos=1}
+		blk && /^  position \{/ {inpos=1}
 		blk && inpos && /x:/ {x=$2}
 		blk && inpos && /y:/ {y=$2}
 		blk && inpos && /z:/ {z=$2}
-		blk && /^  orientation/ {inpos=0; if(inb){printf "%.4f %.4f %.4f\n", x, y, z; fflush(); inb=0}}
+		blk && /^  orientation \{/ {inpos=0; inori=1}
+		blk && inori && /x:/ {qx=$2}
+		blk && inori && /y:/ {qy=$2}
+		blk && inori && /z:/ {qz=$2}
+		blk && inori && /w:/ {qw=$2}
+		blk && inori && /^  \}/ {
+			inori=0
+			if(inb){
+				yaw = atan2(2 * (qw * qz + qx * qy), 1 - 2 * (qy * qy + qz * qz))
+				printf "%.4f %.4f %.4f %.4f\n", x, y, z, yaw; fflush(); inb=0
+			}
+		}
 	'
 }
 
@@ -93,12 +108,23 @@ done
 kill "$PID_TRACE" 2>/dev/null
 wait "$PID_TRACE" 2>/dev/null
 
-# Was the ramp driven: a sample on the ramp (x 3 .. 4, y -0.8 .. 2.7) at a floor height between 0.1 and 0.5, following the ramp line
+# Was the ramp driven: a sample on the ramp (x 3 .. 4, y -0.8 .. 2.7)
+# at a floor height between 0.1 and 0.5, following the ramp line
 RAMP=$(awk -v h="$BLH" '{ax = ($1 < 0) ? -$1 : $1; f = $3 - h; if(ax >= 3 && ax <= 4 && $2 >= -0.8 && $2 <= 2.7 && f > 0.1 && f < 0.5){ w = 0.6 * (2.7 - $2) / 3.5; d = f - w; if(d < 0) d = -d; if(d < 0.03) n++ }} END{print n + 0}' "$LOG/trace.txt")
+
+# Side clearance to the ramp rails (inner faces at |x|
+# 3.0 and 4.0) of the 0.70 m square robot with its yaw,
+# samples with the centre well inside the ramp (y
+# -0.4 .. 2.3), positive = free, negative = touching
+RAIL=$(awk '{ax = ($1 < 0) ? -$1 : $1; if(ax >= 3 && ax <= 4 && $2 >= -0.4 && $2 <= 2.3){ c = cos($4); s = sin($4); if(c < 0) c = -c; if(s < 0) s = -s; h = 0.35 * (c + s); l = ax - h - 3.0; r = 4.0 - ax - h; m = (l < r) ? l : r; if(n == 0 || m < mn) mn = m; n++ }} END{printf "%.3f %d", mn, n}' "$LOG/trace.txt")
+RAIL_MIN=${RAIL% *}
+RAIL_N=${RAIL#* }
+echo "ramp rail clearance min $RAIL_MIN m over $RAIL_N samples"
 
 if [ "$MOVED" = 1 ]; then ok "model br moved more than 1 m"; else bad "model br did not move"; fi
 if awk -v f="$FLOOR" 'BEGIN{exit !(f >= 0.59)}'; then ok "model br reached the L1 floor (z max $ZMAX)"; else bad "model br never reached L1 (z max $ZMAX)"; fi
 if [ "$RAMP" -ge 5 ]; then ok "the robot drove up the ramp ($RAMP samples on the ramp line)"; else bad "no drive on the ramp ($RAMP samples)"; fi
+if [ "$RAIL_N" -ge 5 ] && awk -v c="$RAIL_MIN" 'BEGIN{exit !(c > 0.0)}'; then ok "ramp rails not touched (min clearance $RAIL_MIN m)"; else bad "ramp rail clearance $RAIL_MIN m over $RAIL_N samples"; fi
 if [ "$PLACED" -ge 1 ]; then ok "$PLACED block entities created by PLACE"; else bad "no block created by a PLACE"; fi
 if [ "${SCORE:-0}" -gt 0 ]; then ok "score $SCORE"; else bad "score is 0"; fi
 if grep -q "Created tr_" "$LOG/launch.log"; then ok "fake TR blocks appear in the Transfer Area"; else bad "no TR block in the Transfer Area"; fi

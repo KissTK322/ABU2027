@@ -10,6 +10,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 // ROS2 RCLCPP
@@ -57,7 +58,8 @@ class br_rbc_gz_terrain : public rclcpp::Node{
 		declare_parameter("base_link_height", 0.5);
 		get_parameter("base_link_height", f64BaseHeight);
 
-		// Ramp of Blue (Red is mirrored in x): x range, y at the ground end and at the top
+		// Ramp of Blue (Red is mirrored in x): x
+		// range, y at the ground end and at the top
 		declare_parameter("ramp_x_min", 3.0);
 		get_parameter("ramp_x_min", f64RampX0);
 		declare_parameter("ramp_x_max", 4.0);
@@ -71,9 +73,15 @@ class br_rbc_gz_terrain : public rclcpp::Node{
 		declare_parameter("l2_half", 1.5);
 		get_parameter("l2_half", f64L2Half);
 
-		// Climb L1 <-> L2: the robot moves this far along its heading (2 x station offset)
+		// Climb L1 <-> L2: the robot moves this far
+		// along its heading (2 x station offset)
 		declare_parameter("climb_shift", 0.9);
 		get_parameter("climb_shift", f64ClimbShift);
+
+		// A climb moves the robot smoothly over this time (s),
+		// a jump would break the IMU and the lidar matching
+		declare_parameter("climb_time", 1.6);
+		get_parameter("climb_time", f64ClimbTime);
 
 		// Stairs end pose on the Transfer Area (Blue), x is mirrored for Red
 		declare_parameter("stairs_x", 3.5);
@@ -81,11 +89,13 @@ class br_rbc_gz_terrain : public rclcpp::Node{
 		declare_parameter("stairs_y", -1.5);
 		get_parameter("stairs_y", f64StairsY);
 
-		// Tier the robot starts on, the mechanism reads and writes it like the fake tracker one
+		// Tier the robot starts on, the mechanism reads
+		// and writes it like the fake tracker one
 		declare_parameter("tier", 0);
 		get_parameter("tier", i32Tier);
 
-		// Pose sending: error limits, period, hold time after a climb, latency of set_pose
+		// Pose sending: error limits, period, hold
+		// time after a climb, latency of set_pose
 		declare_parameter("z_tol", 0.003);
 		get_parameter("z_tol", f64ZTol);
 		declare_parameter("angle_tol", 0.004);
@@ -150,6 +160,7 @@ class br_rbc_gz_terrain : public rclcpp::Node{
 	double f64RampYTop = -0.8;
 	double f64L2Half = 1.5;
 	double f64ClimbShift = 0.9;
+	double f64ClimbTime = 1.6;
 	double f64StairsX = 3.5;
 	double f64StairsY = -1.5;
 	double f64ZTol = 0.003;
@@ -265,26 +276,45 @@ class br_rbc_gz_terrain : public rclcpp::Node{
 				x = f64Sign * f64StairsX;
 				y = f64StairsY;
 			}
-			const tFloor f = terrain_floor(x, y, newTier);
-			double roll, pitch;
-			terrain_tilt(f, yaw, roll, pitch);
-			{
-				std::lock_guard<std::mutex> lock(mtx);
-				i32Tier = newTier;
-				f64X = x;
-				f64Y = y;
-				f64Z = f.z + f64BaseHeight;
-				f64Roll = roll;
-				f64Pitch = pitch;
-				tHoldUntil = tClock::now() + std::chrono::duration_cast<tClock::duration>(std::chrono::duration<double>(f64Hold));
-			}
-			// Wait for the answer, the mechanism result goes out after this
-			terrain_sendPose(x, y, f.z + f64BaseHeight, roll, pitch, yaw, true);
-			RCLCPP_INFO(
-				this->get_logger(),
-				"Tier %d -> %d, robot set at (%.2f, %.2f) floor %.2f",
-				oldTier, newTier, x, y, f.z
-			);
+				const tFloor f = terrain_floor(x, y, newTier);
+				double roll, pitch;
+				terrain_tilt(f, yaw, roll, pitch);
+				double x0, y0, z0, roll0, pitch0;
+				{
+					std::lock_guard<std::mutex> lock(mtx);
+					i32Tier = newTier;
+					x0 = f64X;
+					y0 = f64Y;
+					z0 = f64Z;
+					roll0 = f64Roll;
+					pitch0 = f64Pitch;
+					tHoldUntil = tClock::now() + std::chrono::duration_cast<tClock::duration>(std::chrono::duration<double>(f64ClimbTime + f64Hold));
+				}
+				// Move smoothly (smoothstep), the mechanism result goes out after this
+				const int iSteps = std::max(2, static_cast<int>(f64ClimbTime / 0.03));
+				for(int k = 1; k <= iSteps; k++){
+					const double s = static_cast<double>(k) / iSteps;
+					const double e = s * s * (3.0 - 2.0 * s);
+					terrain_sendPose(
+						x0 + e * (x - x0), y0 + e * (y - y0), z0 + e * (f.z + f64BaseHeight - z0),
+						roll0 + e * (roll - roll0), pitch0 + e * (pitch - pitch0), yaw, true
+					);
+					std::this_thread::sleep_for(std::chrono::milliseconds(30));
+				}
+				{
+					std::lock_guard<std::mutex> lock(mtx);
+					f64X = x;
+					f64Y = y;
+					f64Z = f.z + f64BaseHeight;
+					f64Roll = roll;
+					f64Pitch = pitch;
+					tHoldUntil = tClock::now() + std::chrono::duration_cast<tClock::duration>(std::chrono::duration<double>(f64Hold));
+				}
+				RCLCPP_INFO(
+					this->get_logger(),
+					"Tier %d -> %d, robot set at (%.2f, %.2f) floor %.2f",
+					oldTier, newTier, x, y, f.z
+				);
 		}
 	}
 
@@ -388,7 +418,8 @@ class br_rbc_gz_terrain : public rclcpp::Node{
 			if(newTier != i32Tier)
 				terrain_setTier(newTier);
 		}else{
-			// Somebody placed the robot with set_pose (a test), take the tier that fits its height
+			// Somebody placed the robot with set_pose (a
+			// test), take the tier that fits its height
 			const double zm = f64Z - f64BaseHeight;
 			if(std::fabs(zm - terrain_floor(x, y, i32Tier).z) > 0.06){
 				for(int t = 0; t < 3; t++){

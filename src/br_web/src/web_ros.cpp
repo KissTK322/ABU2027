@@ -299,6 +299,7 @@ std::string web_worldToJson(const br_interfaces::msg::WorldState &m){
 	j["match_time"] = m.match_time;
 	j["team"] = m.team;
 	j["br_tier"] = m.br_tier;
+	j["localization_suspect"] = m.localization_suspect;
 	j["pose"] = {{"x", m.br_pose.x}, {"y", m.br_pose.y}, {"yaw", m.br_pose.theta}};
 	j["carry"] = m.carry;
 	j["carrying_mustika"] = m.carrying_mustika;

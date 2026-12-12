@@ -57,6 +57,12 @@ void SimBackend::startPath(const std::vector<br::Pose2>& wps, double est_time_s)
 	r.tier_after = sim_.truth().br.tier;
 	// The only inter-tier drive is the ramp (ground -> Transfer Area on L1), one drive leg.
 	if(r.tier_after == br::Tier::Ground && dist(r.target, res_.spec.poi("transfer").pose) < 0.5) r.tier_after = br::Tier::L1;
+	// The ramp down ends at the ground end of the drive connector (a tier event for the BT)
+	if(r.tier_after == br::Tier::L1)
+		for(const auto& c : res_.spec.connectors())
+			if(c.kind == br::ConnectorSpec::Kind::Drive && c.from == br::Tier::Ground && c.to == br::Tier::L1 && !c.waypoints.empty() &&
+					dist(r.target, c.waypoints.front()) < 0.5)
+				r.tier_after = br::Tier::Ground;
 	r.nominal_s = est_time_s;
 	if(opt_.table_time){
 		const double t = tableTime(r.target, r.tier_after);
@@ -294,6 +300,8 @@ RunResult runBtEngine(const SimResources& res, uint64_t run_seed, bool want_time
 	rr.mustika = b.mustika;
 	rr.mandate = sim.truth().mandate_met;
 	rr.mustika_done = sim.truth().mustika == br::MustikaState::Enshrined && rr.mandate;
+	for(const auto& s : sim.truth().spots)
+		if(br::isCompleteTower(s) && s.layer[2].team == sc.team) ++rr.sky_tops;
 	for(const auto& s : sim.truth().spots)
 		if(br::isMandateTower(s, sc.team, sc.rules)) (s.tier == br::Tier::L2 ? rr.towers_l2 : rr.towers_l1)++;
 	rr.idle_s = sim.idleSeconds() + wait_idle;

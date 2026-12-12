@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "br_bt/backend.hpp"
+#include "br_bt/tier_guard.hpp"
 #include "br_core/action_model.hpp"
 #include "br_core/field_spec.hpp"
 #include "br_core/path_planner.hpp"
@@ -20,6 +21,12 @@ namespace br_bt {
 struct BrParams {
 	double base_link_height = 0.0;   // base_link height above the tier surface (m), for z checks
 	double tier_z_tol = 0.12;        // ConfirmTier tolerance (m), D5.4
+	// Tier source (D5.4): false = event state (drive, climb, start press), z only warns
+	// true = old mode, ConfirmTier and LocalizationOk fail when z disagrees
+	bool tier_from_z = false;
+	double tier_suspect_window_s = 3.0; // z must disagree this long before localization_suspect is set
+	double tier_suspect_margin_m = 0.3; // allowed distance of z - base_link_height to the believed floor
+	double tier_confirm_wait_s = 0.5;   // ConfirmTier waits this long for z at most (events mode), then only warns
 	double nav_timeout_factor = 3.0; // NavigateToPoi: timeout = factor * est_time + extra
 	double nav_timeout_extra_s = 5.0;
 	int nav_replans = 1;             // re-plan this many times after a failed motion
@@ -56,10 +63,11 @@ class BrContext {
 	BrContext(const BrContext&) = delete;
 	BrContext& operator=(const BrContext&) = delete;
 
+	// pp.max_tier is the one setting, it is copied into rules.max_tier here
 	// Load field_2027, grid_params, time_model and planner yaml from config_dir
 	// Throws std::runtime_error if a file is bad
 	static std::shared_ptr<BrContext> fromConfigDir(const std::string& config_dir, br::Team team, BrParams params = {},
-	                                                const std::string& strategy = "");
+	                                                const std::string& strategy = "", const std::string& max_tier = "");
 
 	br::FieldSpec spec;
 	br::MultiTierRouter router;
@@ -79,6 +87,8 @@ class BrContext {
 	bool init_done = false;
 	bool endgame_done = false;    // ReleaseAndRetreat finished (safe to enter again after a freeze)
 	br::Tier active_tier = br::Tier::Ground; // set by ActivateTierGrid
+	bool localization_suspect = false;       // z disagrees with the tier state for too long (warning only)
+	TierGuard tier_guard;
 
 	// Task
 	bool have_task = false;
@@ -103,6 +113,12 @@ class BrContext {
 	// Update the dynamic grid layer (a tower on a spot blocks its cells) on every tier
 	// Rebuild the router if something changed
 	void syncGrids();
+	// The tier state changes here only: an event (drive, climb, start press) or the operator
+	// Sets the believed tier, makes its grid the active one and restarts the z check
+	// at_start: start or retry press, forces the grid and leaves entered_L1_once alone
+	void setTier(IRobotBackend& be, br::Tier t, const std::string& why, bool at_start = false);
+	// z sanity check of the tier state, call it often. Never changes the tier
+	void checkTierZ(IRobotBackend& be);
 	// Match time, 0 before the start
 	double matchTime(double backend_now) const { return t0 < 0 ? 0.0 : backend_now - t0; }
 };

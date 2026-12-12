@@ -398,15 +398,18 @@ std::vector<Action> ActionModel::candidates(const WorldState& w) const {
 				out.push_back(a);
 			}
 		}
-		Action a;
-		a.type = ActionType::GetMustika;
-		a.poi = kTransfer;
-		add(a);
+		if(rules_.l2Allowed()){
+			Action a;
+			a.type = ActionType::GetMustika;
+			a.poi = kTransfer;
+			add(a);
+		}
 	}
 
 	// Place on a spot of the BR's own tier (reaching over from L1 to L2 is not generated).
 	for(const auto& s : w.spots){
 		if(s.tier != w.br.tier) continue;
+		if(s.tier == Tier::L2 && !rules_.l2Allowed()) continue;
 		Action a;
 		a.type = ActionType::Place;
 		a.poi = s.id;
@@ -414,9 +417,11 @@ std::vector<Action> ActionModel::candidates(const WorldState& w) const {
 	}
 
 	if(w.br.tier == Tier::L1){
-		Action a;
-		a.type = ActionType::ClimbUp;
-		add(a);
+		if(rules_.l2Allowed()){
+			Action a;
+			a.type = ActionType::ClimbUp;
+			add(a);
+		}
 	}else if(w.br.tier == Tier::L2){
 		Action a;
 		a.type = ActionType::ClimbDown;

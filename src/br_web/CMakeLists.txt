@@ -95,6 +95,7 @@ if(BUILD_TESTING)
 
 	ament_add_gtest(test_web_profiles test/test_web_profiles.cpp TIMEOUT 120)
 	target_link_libraries(test_web_profiles br_web_core)
+	target_compile_definitions(test_web_profiles PRIVATE ${br_web_test_defs})
 
 	ament_add_gtest(test_web_health test/test_web_health.cpp)
 	target_link_libraries(test_web_health br_web_core)

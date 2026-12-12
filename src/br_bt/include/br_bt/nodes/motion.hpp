@@ -30,6 +30,8 @@ class NavigateToPoiAction : public BrStateful {
 	double idle_since_ = -1;
 	int replans_left_ = 0;
 	bool active_ = false;
+	Tier start_tier_ = Tier::Ground; // tier at the start of the planned drive leg
+	Tier end_tier_ = Tier::Ground; // tier at the end of the planned drive leg
 };
 } // namespace br_bt
 

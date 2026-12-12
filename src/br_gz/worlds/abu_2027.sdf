@@ -1,8 +1,10 @@
 <?xml version="1.0"?>
-<!-- ABU Robocon 2027 field for the BR (Gazebo Harmonic). Frame: x toward Blue, y toward the Mustika end, z up -->
+<!-- ABU Robocon 2027 field for the BR (Gazebo Harmonic).
+	Frame: x toward Blue, y toward the Mustika end, z up -->
 <sdf version="1.9">
   <world name="abu_2027">
-    <!-- Fast physics: big step, dart. The robot is moved by VelocityControl, nothing else moves -->
+    <!-- Fast physics: big step, dart. The robot is
+    	moved by VelocityControl, nothing else moves -->
     <physics name="fast" type="dart">
       <max_step_size>0.004</max_step_size>
       <real_time_factor>1.0</real_time_factor>
@@ -10,7 +12,11 @@
 
     <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
     <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
-    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <!-- state_hertz: the GUI needs the full state only for new
+    	entities, dynamic_pose stays at the default (terrain uses it) -->
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster">
+      <state_hertz>10</state_hertz>
+    </plugin>
     <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
     <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
       <render_engine>ogre2</render_engine>
@@ -31,7 +37,8 @@
       <direction>-0.5 0.1 -0.9</direction>
     </light>
 
-    <!-- Floor and outer walls, collision only (the field mesh has the visuals, floor top at z = 0) -->
+    <!-- Floor and outer walls, collision only (the
+    	field mesh has the visuals, floor top at z = 0) -->
     <model name="floor">
       <static>true</static>
       <link name="body">
@@ -66,10 +73,14 @@
     </model>
 
 
-    <!-- Tier side walls, collision only (the field mesh has the visuals). They are the sides of the solid blocks, so the BR
-         cannot drive through them from the tier below: L1 block 0.6 m high (the L1 face also bounds the ramp on one side),
-         L2 block 0.9 m high. A robot standing on the tier (body 0.02 m above its floor) is not blocked by its own tier wall.
-         The ramp, the Transfer Area gate and the other side of the ramp are free (no wall) -->
+    <!-- Tier side walls, collision only (the field mesh has the
+    	visuals). They are the sides of the solid blocks, so the BR
+         cannot drive through them from the tier below: L1 block
+         0.6 m high (the L1 face also bounds the ramp on one side),
+         L2 block 0.9 m high. A robot standing on the tier (body 0.02
+         m above its floor) is not blocked by its own tier wall.
+         The ramp, the Transfer Area gate and the
+         other side of the ramp are free (no wall) -->
     <model name="tier_walls">
       <static>true</static>
       <link name="body">
@@ -89,13 +100,35 @@
       </link>
     </model>
 
+    <!-- Ramp side rails, static boxes on both long sides of
+    	the 1.0 m wide ramp (Blue x 3 .. 4, Red mirrored).
+         The ramp runs from y 2.7 (z 0) to y -0.8 (z 0.6), so
+         the boxes are tilted by atan(0.6 / 3.5) = 0.1699 rad.
+         Inner faces at x = 3.0 and 4.0, 0.5 m high above
+         the ramp surface, length 3.551 m along the slope -->
+    <model name="ramp_rails">
+      <static>true</static>
+      <link name="body">
+        <collision name="blue_inner"><pose>2.98 0.9923 0.5465 -0.1699 0 0</pose><geometry><box><size>0.04 3.551 0.5</size></box></geometry></collision>
+        <collision name="blue_outer"><pose>4.02 0.9923 0.5465 -0.1699 0 0</pose><geometry><box><size>0.04 3.551 0.5</size></box></geometry></collision>
+        <collision name="red_inner"><pose>-2.98 0.9923 0.5465 -0.1699 0 0</pose><geometry><box><size>0.04 3.551 0.5</size></box></geometry></collision>
+        <collision name="red_outer"><pose>-4.02 0.9923 0.5465 -0.1699 0 0</pose><geometry><box><size>0.04 3.551 0.5</size></box></geometry></collision>
+      </link>
+    </model>
+
     <include>
       <uri>model://abu2027</uri>
       <name>abu2027</name>
     </include>
 
-    <!-- Game objects, initial layout (rulebook_summary.md, field_2027.yaml). Static, no physics -->
-    <!-- Sky blocks: 5x5 chessboard (r + c even) minus the centre, 200 mm pitch, centre (0, -4.25) -->
+    <!-- Game objects, initial layout (rulebook_summary.md,
+    	field_2027.yaml). Static, no physics -->
+    <!-- Mustika on its pillar (field_2027.yaml mustika_pillar
+    	(0, 4.25), pillar top 0.5 m), br_gz_bridge moves it -->
+    <include><uri>model://mustika</uri><name>mustika</name><pose>0 4.25 0.605 0 0 0</pose></include>
+
+    <!-- Sky blocks: 5x5 chessboard (r + c even) minus
+    	the centre, 200 mm pitch, centre (0, -4.25) -->
     <include><uri>model://sky_block</uri><name>sky_r1c1</name><pose>-0.40 -3.85 0.1 0 0 0</pose></include>
     <include><uri>model://sky_block</uri><name>sky_r1c3</name><pose>0.00 -3.85 0.1 0 0 0</pose></include>
     <include><uri>model://sky_block</uri><name>sky_r1c5</name><pose>0.40 -3.85 0.1 0 0 0</pose></include>
@@ -109,7 +142,8 @@
     <include><uri>model://sky_block</uri><name>sky_r5c3</name><pose>0.00 -4.65 0.1 0 0 0</pose></include>
     <include><uri>model://sky_block</uri><name>sky_r5c5</name><pose>0.40 -4.65 0.1 0 0 0</pose></include>
 
-    <!-- Earth blocks in the Storage Areas: 5 columns along x, 2 along y, 2 high, 10 columns x 2 = 20 per team -->
+    <!-- Earth blocks in the Storage Areas: 5 columns along
+    	x, 2 along y, 2 high, 10 columns x 2 = 20 per team -->
     <include><uri>model://earth_blue</uri><name>earth_blue_0_0_0</name><pose>3.70 4.700 0.175 0 0 0</pose></include>
     <include><uri>model://earth_blue</uri><name>earth_blue_0_0_1</name><pose>3.70 4.700 0.525 0 0 0</pose></include>
     <include><uri>model://earth_blue</uri><name>earth_blue_0_1_0</name><pose>3.70 5.200 0.175 0 0 0</pose></include>

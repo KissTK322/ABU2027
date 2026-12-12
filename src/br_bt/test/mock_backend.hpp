@@ -29,6 +29,8 @@ class MockBackend : public IRobotBackend {
 		pose_ = truth.br.pose;
 	}
 
+	br::RuleOptions rules; // the rig copies the context rules here
+
 	// ---- knobs
 	double speed = 2.0;          // m/s along the path
 	double motion_extra_s = 0.3;
@@ -39,6 +41,8 @@ class MockBackend : public IRobotBackend {
 	double tr_first_s = 18.0, tr_period_s = 9.0;
 	double mustika_delay_s = 8.0; // after the mandate is met the Mustika appears at the Transfer Area
 	double tier_z[3] = {0.0, 0.6, 0.9};
+	double z_noise = 0.0;        // poseZ() gets a uniform error of +- z_noise (m), fixed seed
+	double z_offset = 0.0;       // constant z error (m)
 	double motion_speed_scale = 1.0;
 	bool fail_next_mech = false; // next goal fails (carry_after = truth carry)
 	bool hold_mech = false;      // mechanism goals never finish while true
@@ -69,7 +73,14 @@ class MockBackend : public IRobotBackend {
 	// ---- IRobotBackend
 	double now() override { return t_; }
 	br::Pose2 pose() override { return pose_; }
-	double poseZ() override { return tier_z[static_cast<size_t>(truth.br.tier)]; }
+	double poseZ() override {
+		double n = 0;
+		if(z_noise > 0){
+			rng_ = rng_ * 6364136223846793005ULL + 1442695040888963407ULL;
+			n = z_noise * (double(rng_ >> 11) / double(1ULL << 53) * 2.0 - 1.0);
+		}
+		return tier_z[static_cast<size_t>(truth.br.tier)] + z_offset + n;
+	}
 	bool localizationOk() override { return true; }
 	void startPath(const std::vector<br::Pose2>& wps, double) override {
 		++n_start_path;
@@ -193,7 +204,7 @@ class MockBackend : public IRobotBackend {
 			case mech_op::RELEASE_ALL: return "";
 			default: return "unsupported op";
 		}
-		const br::Legality l = br::checkLegal(truth, a);
+		const br::Legality l = br::checkLegal(truth, a, rules);
 		if(!l.ok) return l.reason;
 		if(g.op == mech_op::CLIMB_UP || g.op == mech_op::CLIMB_DOWN){
 			if(!climbFor(g.op == mech_op::CLIMB_UP ? br::Tier::L1 : br::Tier::L2)) return "not at a climb station";
@@ -290,6 +301,7 @@ class MockBackend : public IRobotBackend {
 	MechGoal goal_{};
 	MechResult mech_result_{false, {}, ""};
 	int tr_n_ = 0;
+	uint64_t rng_ = 12345;
 };
 } // namespace brtest
 

@@ -180,7 +180,27 @@ function profileMeta(name) {
   return (S.cfg ? S.cfg.profiles : []).find((p) => p.name === name) || { name, title: name, description: '', requires: [] };
 }
 
+/* Max tier: L1 = ground and L1 only, L2 = full game. Used at the next start of a mode. */
+function renderTier() {
+  const t = S.cfg && S.cfg.max_tier ? S.cfg.max_tier : '';
+  for (const b of document.querySelectorAll('.tier-card [data-tier]')) b.classList.toggle('primary', b.dataset.tier === t);
+  $('#tier-note').textContent = t === 'L2' ? 'full game: climb and Mustika' : t === 'L1' ? 'ground and L1 only: no climb, no Mustika' : '';
+  const m = $('#m-tier');
+  if (m) m.textContent = t || '-';
+}
+for (const b of document.querySelectorAll('.tier-card [data-tier]')) {
+  b.onclick = async () => {
+    try {
+      const r = await api('config/max_tier', { method: 'POST', body: { max_tier: b.dataset.tier } });
+      S.cfg.max_tier = r.max_tier;
+      renderTier();
+      $('#tier-note').textContent += ' (applies at the next start of the Fake, Robot or Gazebo mode)';
+    } catch (e) { /* a wrong PIN asks again */ }
+  };
+}
+
 function renderProfiles() {
+  renderTier();
   const box = $('#profile-cards');
   const visible = (S.cfg ? S.cfg.profiles : []).filter((p) => !p.hidden);
   if (box.children.length !== visible.length) {
@@ -303,6 +323,7 @@ async function start() {
     S.cfg = await api('config');
   } catch (e) { return; }
   started = true;
+  renderTier();
   connectWs();
   poll();
 }

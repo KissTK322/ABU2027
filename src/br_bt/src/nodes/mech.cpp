@@ -108,6 +108,7 @@ NodeStatus MechOpAction::onRunning(){
 	syncWorld(c, *brBackend);
 	if(st == OpStatus::Succeeded && r.success){
 		br::WorldState& w = c.world;
+		const Tier tier_before = w.br.tier;
 		const double t = w.t;
 		const br::Pose2 pose = w.br.pose;
 		const int tr_before = int(w.transfer.earth) + int(w.transfer.sky);
@@ -117,7 +118,8 @@ NodeStatus MechOpAction::onRunning(){
 		const int taken = tr_before - (int(w.transfer.earth) + int(w.transfer.sky));
 		if(taken > 0) c.last_obs_total = std::max(0, c.last_obs_total - taken);
 		takeCarry(r);
-		// The tier change is believed from now on (ActivateTierGrid and ConfirmTier follow)
+		// A finished climb is a tier event, the grid follows it
+		if(!c.params.tier_from_z && w.br.tier != tier_before) c.setTier(*brBackend, w.br.tier, "climb");
 		br::touch(w);
 		return NodeStatus::SUCCESS;
 	}
@@ -197,13 +199,24 @@ NodeStatus ActivateTierGridAction::tick(){
 	BrContext& c = *brContext;
 	br::WorldState& w = c.world;
 	const Tier t = tierFromPort(portOr<std::string>(*this, "tier", "auto"), w.br.tier);
-	w.br.tier = t;
-	if(t == Tier::L1 || t == Tier::L2) w.br.entered_L1_once = true;
-	c.active_tier = t;
-	c.syncGrids();
-	br::touch(w);
-	brBackend->onTierActivated(t, c.router.grid(t));
-	c.log(std::string("tier grid activated: ") + br::toString(t));
+	if(t == Tier::L2 && !c.rules.l2Allowed()){
+		c.failTask("ActivateTierGrid L2: max_tier is L1");
+		return NodeStatus::FAILURE;
+	}
+	if(c.params.tier_from_z){
+		w.br.tier = t;
+		if(t == Tier::L1 || t == Tier::L2) w.br.entered_L1_once = true;
+		c.active_tier = t;
+		c.syncGrids();
+		br::touch(w);
+		brBackend->onTierActivated(t, c.router.grid(t));
+		c.log(std::string("tier grid activated: ") + br::toString(t));
+		return NodeStatus::SUCCESS;
+	}
+	// The grid follows the tier state, the port never changes the state
+	if(t != w.br.tier) c.log(std::string("WARN: ActivateTierGrid ") + br::toString(t) + " ignored, the tier state is " + br::toString(w.br.tier));
+	c.setTier(*brBackend, w.br.tier, "ActivateTierGrid");
+	c.log(std::string("tier grid activated: ") + br::toString(w.br.tier));
 	return NodeStatus::SUCCESS;
 }
 
@@ -213,15 +226,31 @@ bool ConfirmTierAction::agrees() const {
 }
 
 NodeStatus ConfirmTierAction::onStart(){
-	tier_ = tierFromPort(portOr<std::string>(*this, "tier", "auto"), brContext->world.br.tier);
-	deadline_ = brBackend->now() + portOr<double>(*this, "timeout_s", 2.0);
+	BrContext& c = *brContext;
+	tier_ = tierFromPort(portOr<std::string>(*this, "tier", "auto"), c.world.br.tier);
+	const double timeout = portOr<double>(*this, "timeout_s", 2.0);
+	if(c.params.tier_from_z){
+		deadline_ = brBackend->now() + timeout;
+		return onRunning();
+	}
+	// The event result is the truth, z gets a short look and may only warn
+	if(tier_ != c.world.br.tier){
+		c.failTask(std::string("ConfirmTier: the tier state is ") + br::toString(c.world.br.tier) + ", not " + br::toString(tier_));
+		return NodeStatus::FAILURE;
+	}
+	deadline_ = brBackend->now() + std::min(timeout, c.params.tier_confirm_wait_s);
 	return onRunning();
 }
 
 NodeStatus ConfirmTierAction::onRunning(){
+	BrContext& c = *brContext;
 	if(agrees()) return NodeStatus::SUCCESS;
 	if(brBackend->now() >= deadline_){
-		brContext->failTask(std::string("ConfirmTier: z does not agree with ") + br::toString(tier_));
+		if(!c.params.tier_from_z){
+			c.log(std::string("WARN: ConfirmTier: z does not agree with ") + br::toString(tier_) + " (tier kept)");
+			return NodeStatus::SUCCESS;
+		}
+		c.failTask(std::string("ConfirmTier: z does not agree with ") + br::toString(tier_));
 		return NodeStatus::FAILURE;
 	}
 	return NodeStatus::RUNNING;

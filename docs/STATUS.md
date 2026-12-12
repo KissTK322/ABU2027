@@ -63,6 +63,7 @@ Environment order: `/opt/ros/jazzy/setup.bash`, then `~/br_stack/carto_ws/env_ca
 | Strategy | lookahead depth 3, beam 8 | strategy_eval.md |
 | Trajectory maker | `br` (same path as `irob`, less CPU, no patch needed); `irob` still selectable | trajectory_choice.md |
 | Robot size | 0.70 x 0.70 m placeholder (biggest legal start size; grid model works up to radius 0.40) | footprint.md |
+| Tier limit | The BR plays ground and L1 only for now (it cannot climb to L2): `planner.max_tier: L1` in `br_core/config/planner.yaml` is the default and the one source (planner, BT, br_sim, br_autonomy). No climb, no L2 towers, no Mustika (needs L2). Back to the full game: `max_tier: L2` in `planner.yaml`, or `max_tier:=L2` on `br_fake.launch.xml` / `br_robot.launch.xml` (also `BR_MAX_TIER=L2` for the br_gz launch files), `br_sim --max-tier L2`, or the Max tier switch on the Launch page (`max_tier` in `br_web/config/web.yaml`). L1-only results: strategy_eval.md section 12 (lookahead D=3 stays) | strategy_eval.md |
 | Style | E12 style, short simple comments | style_guide.md |
 
 ## 6. Needs the real robot or the user

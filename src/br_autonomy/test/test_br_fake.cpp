@@ -13,6 +13,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <functional>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -469,6 +470,8 @@ TEST_F(BrFake, Mission){
 	for(const auto& m : hist)
 		bTier1 = bTier1 || m.br_tier == 1;
 	EXPECT_TRUE(bTier1) << "never in tier 1";
+	for(const auto& m : hist)
+		EXPECT_FALSE(m.localization_suspect) << "z flagged the tier state at t=" << m.match_time;
 
 	for(const auto& s : w.spots)
 		if(s.id == "L1_own_S"){
@@ -558,6 +561,50 @@ TEST_F(BrFake, CpuBelow3Percent){
 }
 
 // ros2 launch has to stop all nodes after SIGINT by itself
+// The operator forces the tier with set_world_fact, a bad tier is refused
+TEST_F(BrFake, SetWorldFactForcesTheTier){
+	auto req = std::make_shared<br_interfaces::srv::SetWorldFact::Request>();
+	req->fact_yaml = "tier: attic";
+	auto res = callService<br_interfaces::srv::SetWorldFact>("/br/set_world_fact", req);
+	ASSERT_TRUE(res);
+	EXPECT_FALSE(res->ok);
+	uint8_t u8Now;
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		u8Now = world.br_tier;
+	}
+	const std::string sNow = u8Now == 0 ? "ground" : u8Now == 1 ? "L1" : "L2";
+	req = std::make_shared<br_interfaces::srv::SetWorldFact::Request>();
+	req->fact_yaml = "tier: " + sNow; // the tier it already has, so the match goes on
+	res = callService<br_interfaces::srv::SetWorldFact>("/br/set_world_fact", req);
+	ASSERT_TRUE(res);
+	EXPECT_TRUE(res->ok) << res->detail;
+	EXPECT_NE(res->detail.find("tier"), std::string::npos);
+}
+
+// max_tier L1 is the default: L2 cannot be forced and the node reports the value it uses
+TEST_F(BrFake, MaxTierL1IsTheDefault){
+	auto req = std::make_shared<br_interfaces::srv::SetWorldFact::Request>();
+	req->fact_yaml = "tier: L2";
+	auto res = callService<br_interfaces::srv::SetWorldFact>("/br/set_world_fact", req);
+	ASSERT_TRUE(res);
+	EXPECT_FALSE(res->ok);
+	EXPECT_NE(res->detail.find("max_tier"), std::string::npos) << res->detail;
+	auto client = std::make_shared<rclcpp::AsyncParametersClient>(node, "/br/br_autonomy_node");
+	ASSERT_TRUE(client->wait_for_service(std::chrono::seconds(5)));
+	auto fut = client->get_parameters({"max_tier"});
+	ASSERT_EQ(fut.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+	const auto params = fut.get();
+	ASSERT_EQ(params.size(), 1u);
+	EXPECT_EQ(params[0].as_string(), "L1");
+	uint8_t u8Now;
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		u8Now = world.br_tier;
+	}
+	EXPECT_NE(u8Now, 2); // never on L2
+}
+
 TEST_F(BrFake, ShutdownIsClean){
 	EXPECT_TRUE(stopLaunch()) << "ros2 launch did not stop after SIGINT, log " << sLaunchLog;
 }

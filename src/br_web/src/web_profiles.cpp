@@ -28,7 +28,7 @@ static const char *web_stateName(eWebState s){
 }
 
 WebProfiles::WebProfiles(const tWebConfig &config, std::function<double()> clk, WebForkServer *fork)
-	: cfg(config), forkServer(fork), clock(clk){
+	: cfg(config), forkServer(fork), clock(clk), sMaxTier(config.sMaxTier){
 	if(!clock){
 		clock = [](){
 			return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -86,14 +86,39 @@ tWebProfileInfo WebProfiles::web_info(const std::string &name) const{
 	return info;
 }
 
+bool WebProfiles::web_setMaxTier(const std::string &tier){
+	if(tier != "L1" && tier != "L2"){
+		return false;
+	}
+	std::lock_guard<std::mutex> lock(mtxTier);
+	sMaxTier = tier;
+	return true;
+}
+
+std::string WebProfiles::web_maxTier() const{
+	std::lock_guard<std::mutex> lock(mtxTier);
+	return sMaxTier;
+}
+
 std::string WebProfiles::expand(const std::string &command) const{
 	std::string out = command;
 	for(const auto &kv : cfg.mSubst){
+		if(kv.first == "max_tier"){
+			continue;			// the runtime value below
+		}
 		const std::string key = "{" + kv.first + "}";
 		size_t pos = 0;
 		while((pos = out.find(key, pos)) != std::string::npos){
 			out.replace(pos, key.size(), kv.second);
 			pos += kv.second.size();
+		}
+	}
+	{
+		const std::string tier = web_maxTier();
+		size_t pos = 0;
+		while((pos = out.find("{max_tier}", pos)) != std::string::npos){
+			out.replace(pos, 10, tier);
+			pos += tier.size();
 		}
 	}
 	return out;

@@ -42,6 +42,8 @@ bool NavigateToPoiAction::plan(){
 			return false;
 		}
 	if(best.legs.empty() || best.legs.front().poses.size() < 2) return false;
+	start_tier_ = tier;
+	end_tier_ = best.legs.front().end_tier;
 	const double est = best.time_s;
 	deadline_ = brBackend->now() + (timeout_s_ > 0 ? timeout_s_ : c.params.nav_timeout_factor * est + c.params.nav_timeout_extra_s);
 	idle_since_ = -1;
@@ -65,6 +67,9 @@ NodeStatus NavigateToPoiAction::onRunning(){
 		case OpStatus::Succeeded:
 			active_ = false;
 			syncWorld(*brContext, *brBackend);
+			// A drive connector (ramp or stairs) at the end of the leg is a tier event
+			if(!brContext->params.tier_from_z && end_tier_ != start_tier_)
+				brContext->setTier(*brBackend, end_tier_, "drive connector " + poi_);
 			return NodeStatus::SUCCESS;
 		case OpStatus::Failed:
 			if(replans_left_-- > 0){

@@ -85,7 +85,7 @@ TEST(Planner, EndgameParks){
 // strategy
 TEST(Planner, EveryActionLegalOverRollout){
 	for(const char* strat : {"greedy", "lookahead", "script", "script+greedy"}){
-		PlannerParams pp;
+		PlannerParams pp = l2Params();
 		pp.strategy = strat;
 		pp.script = {act(ActionType::EnterL1), act(ActionType::GoPick, "", 2, 0), act(ActionType::Place, "L1_own_S")};
 		Fixture f(pp);
@@ -178,7 +178,7 @@ TEST(Planner, Deterministic){
 }
 
 TEST(Planner, ScriptStrategyFollowsScript){
-	PlannerParams pp;
+	PlannerParams pp = l2Params();
 	pp.strategy = "script";
 	pp.script = {act(ActionType::EnterL1), act(ActionType::GoPick, "", 2, 0), act(ActionType::Place, "L1_own_S")};
 	Fixture f(pp);
@@ -201,7 +201,7 @@ TEST(Planner, ScriptStrategyFollowsScript){
 }
 
 TEST(Planner, ScriptGreedyFallsBackToSearch){
-	PlannerParams pp;
+	PlannerParams pp = l2Params();
 	pp.strategy = "script+greedy";
 	pp.script = {act(ActionType::EnterL1)};
 	Fixture f(pp);
@@ -251,4 +251,65 @@ TEST(Planner, SharedSkyWaitsForExclusiveTower){
 	carry(w, {S});
 	const Decision d = p.decide(w);
 	EXPECT_FALSE(d.action.type == ActionType::Place && d.action.poi == "L1_sh_S") << d.why;
+}
+
+// max_tier L1: the planner plays ground and L1 only, in every strategy
+TEST(PlannerMaxTier, L1NeverClimbsOrCallsMustika){
+	for(const char* strat : {"greedy", "lookahead"}){
+		PlannerParams pp;
+		pp.strategy = strat;
+		Fixture f(pp);
+		ASSERT_EQ(f.model.rules().max_tier, Tier::L1);
+		TaskPlanner p(f.params, f.model);
+		WorldState w = f.world();
+		w.transfer.earth = 6;
+		w.transfer.sky = 6;
+		int placed = 0;
+		for(int i = 0; i < 60 && w.t_end - w.t > 8.0; ++i){
+			const Decision d = p.decide(w);
+			ASSERT_TRUE(checkLegal(w, d.action, f.model.rules()).ok) << d.why;
+			EXPECT_NE(d.action.type, ActionType::ClimbUp) << d.why;
+			EXPECT_NE(d.action.type, ActionType::GetMustika) << d.why;
+			EXPECT_NE(d.action.type, ActionType::Enshrine) << d.why;
+			if(d.action.type == ActionType::Place){
+				EXPECT_EQ(findSpot(w, d.action.poi)->tier, Tier::L1) << d.why;
+				++placed;
+			}
+			if(d.action.type == ActionType::Park) break;
+			w = f.model.applyAssumedSuccess(w, d.action);
+			w.transfer.earth = 6;
+			w.transfer.sky = 6;
+		}
+		EXPECT_GT(placed, 3);
+		EXPECT_EQ(w.br.tier, Tier::L1);
+	}
+}
+
+TEST(PlannerMaxTier, L1CandidatesAndHeuristic){
+	PlannerParams l1;
+	Fixture a(l1);
+	Fixture b; // default fixture is L2
+	WorldState wa = a.onL1();
+	WorldState wb = b.onL1();
+	for(const Action& x : a.model.candidates(wa)){
+		EXPECT_NE(x.type, ActionType::ClimbUp);
+		EXPECT_NE(x.type, ActionType::GetMustika);
+	}
+	bool climb = false;
+	for(const Action& x : b.model.candidates(wb)) climb = climb || x.type == ActionType::ClimbUp;
+	EXPECT_TRUE(climb);
+	// mandate met, Mustika free: L2 mode values it, L1 mode does not
+	for(WorldState* w : {&wa, &wb}){
+		for(const char* id : {"L1_own_S", "L1_own_N"}){
+			if(findSpot(*w, id)) build(*w, id, {BlockType::Earth, BlockType::Earth, BlockType::Sky});
+		}
+		w->mandate_met = true;
+	}
+	EXPECT_GT(TaskPlanner(b.params, b.model).leafHeuristic(wb), 100.0);
+	EXPECT_LT(TaskPlanner(a.params, a.model).leafHeuristic(wa), 100.0);
+}
+
+TEST(PlannerMaxTier, YamlKey){
+	EXPECT_EQ(loadPlannerParams(std::string(BR_CORE_SOURCE_DIR) + "/config/planner.yaml").max_tier, Tier::L1);
+	EXPECT_EQ(PlannerParams{}.max_tier, Tier::L1);
 }

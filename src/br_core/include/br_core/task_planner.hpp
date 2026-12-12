@@ -10,6 +10,9 @@
 namespace br {
 
 struct PlannerParams {
+	// Highest tier the BR plays, L1 or L2. The one setting (copied to RuleOptions).
+	// L1: no climb, no L2 spots, no Mustika, no mandate or L2 heuristic terms.
+	Tier max_tier = Tier::L1;
 	std::string strategy = "lookahead"; // greedy | lookahead | script | script+greedy
 	int depth = 3;                     // D (lookahead); greedy always uses 1
 	int beam = 8;                      // B

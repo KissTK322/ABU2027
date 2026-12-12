@@ -3,7 +3,8 @@
 <sdf version="1.9">
   <model name="earth_blue">
     <static>true</static>
-    <!-- Visual only: the blocks are not simulated, so the BR can drive through them (the pick, place and deliveries are fake) -->
+    <!-- Visual only: the blocks are not simulated, so the BR can
+    	drive through them (the pick, place and deliveries are fake) -->
     <link name="body">
       <visual name="visual">
         <geometry><box><size>0.35 0.35 0.35</size></box></geometry>

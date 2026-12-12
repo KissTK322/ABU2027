@@ -56,3 +56,14 @@ CPU of `cartographer_node` stays under about one core when stationary; no "queue
   when loaded with `br_localize_3d.lua`; with a 2D Lua (`R1_localize_sim.lua`) it loads and accepts a trajectory (planar pose only).
 - Run with the build of `cartographer_build.md`: `source /opt/ros/jazzy/setup.bash` and the sysroot env (`env_cb.sh`), then the install `setup.bash`.
   `ros2 run cartographer_ros cartographer_node ...` finds the executable (it is in `lib/cartographer_ros`, not on `PATH`).
+
+## 6. Simulation (Gazebo, phase C)
+`br_gz` runs this localization on a simulated field, files in `br_autonomy/lua` (`br_map_3d_sim.lua`, `br_localize_3d_sim.lua`) and `br_gz` (README, section Cartographer in the loop).
+1. Map: `ros2 launch br_gz br_map_gz.launch.xml` writes `~/br_stack/maps/abu2027_sim_3d.pbstream` (about 8 minutes).
+2. Localize and play: `ros2 launch br_gz br_drive_gz.launch.xml pose_source:=cartographer lidar_mode:=3d pose_check:=true` (web profile `carto_gz`).
+   The autonomy starts the trajectory with the zone pose relative to the map origin: `localization.origin` = start_B in the field frame (set by the launch). The sim map
+   starts at start_B, so the relative pose is the zone pose minus that origin. On the real robot the origin stays 0 (the map starts at the field origin).
+3. Lessons that apply to the real robot too: (a) do not feed the whole flat floor to the 3D scan matcher together with a few wall points, it pins xy; (b) points inside the body
+   range (self hits) and inf / nan points must be removed before Cartographer; (c) the IMU must not see teleports of the robot; (d) `relative_to_trajectory_id` composes with the
+   first node pose of that trajectory, so a map whose first node is not at the identity doubles the start pose.
+Measured in the sim: ground mean error 0.07 m after 20 s, ramp top / L1 / L2 not reliable (z off 0.2 to 0.4 m), Cartographer 7 to 12 % of one core, 96 to 137 MB.

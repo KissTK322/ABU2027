@@ -39,9 +39,10 @@ class br_rbc_gz_pose_check : public rclcpp::Node{
 		declare_parameter("tier_z", std::vector<double>{0.0, 0.6, 0.9});
 		get_parameter("tier_z", vTierZ);
 
-		// Same as tier_z_tol of br_autonomy, the tier is nearest floor within this
-		declare_parameter("tier_z_tol", 0.12);
-		get_parameter("tier_z_tol", f64TierTol);
+		// Same thresholds as the tier detector of br_autonomy
+		// (floor height under 0.3 ground, under 0.75 L1, else L2)
+		declare_parameter("tier_thresholds", std::vector<double>{0.3, 0.75});
+		get_parameter("tier_thresholds", vTierThr);
 
 		// Truth floor must be this close to a tier floor to count (not on the ramp)
 		declare_parameter("truth_tier_tol", 0.03);
@@ -106,7 +107,7 @@ class br_rbc_gz_pose_check : public rclcpp::Node{
 	std::string sOdom;
 	std::string sBase;
 	std::vector<double> vTierZ;
-	double f64TierTol = 0.12;
+	std::vector<double> vTierThr{0.3, 0.75};
 	double f64TruthTol = 0.03;
 	double f64BaseHeight = 0.5;
 	double f64Rate = 10.0;
@@ -118,7 +119,7 @@ class br_rbc_gz_pose_check : public rclcpp::Node{
 	tf2_ros::TransformListener tfListener;
 	rclcpp::TimerBase::SharedPtr timer;
 	rclcpp::Time tPrint;
-	rclcpp::Time tLast;
+	rclcpp::Time tLast{0, 0, RCL_ROS_TIME};
 
 	int iN = 0;
 	double f64SumXy = 0.0;
@@ -146,6 +147,16 @@ class br_rbc_gz_pose_check : public rclcpp::Node{
 			}
 		}
 		return best;
+	}
+
+	// Tier of the detector, from the floor height under the robot
+	int check_class(double z){
+		const double floor = z - f64BaseHeight;
+		int t = 0;
+		for(const double thr : vTierThr)
+			if(floor >= thr)
+				t++;
+		return t;
 	}
 
 	void check_tick(){
@@ -179,7 +190,7 @@ class br_rbc_gz_pose_check : public rclcpp::Node{
 
 		// Tier from z, only where the truth is on a tier floor (not on the ramp)
 		const int tierT = check_tier(truth.transform.translation.z, f64TruthTol);
-		const int tierE = check_tier(est.transform.translation.z, f64TierTol);
+		const int tierE = check_class(est.transform.translation.z);
 		if(tierT >= 0){
 			iTierChecked++;
 			if(tierE < 0)

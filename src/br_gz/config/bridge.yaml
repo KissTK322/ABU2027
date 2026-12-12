@@ -1,4 +1,5 @@
-# ros_gz_bridge config, common part, gz topic names are for the model "br" in the world "abu_2027"
+# ros_gz_bridge config, common part, gz topic names
+# are for the model "br" in the world "abu_2027"
 # The lidar topic is in bridge_2d.yaml or bridge_3d.yaml
 - ros_topic_name: /clock
   gz_topic_name: /clock
@@ -25,7 +26,8 @@
   gz_type_name: gz.msgs.Pose_V
   direction: GZ_TO_ROS
 
-- ros_topic_name: /imu
+# gz IMU sensor, br_gz_imu makes the /imu used by Cartographer (see src/br_gz_imu.cpp)
+- ros_topic_name: /imu_gz
   gz_topic_name: /br/imu
   ros_type_name: sensor_msgs/msg/Imu
   gz_type_name: gz.msgs.IMU

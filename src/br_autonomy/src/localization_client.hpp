@@ -5,6 +5,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "br_bt/backend.hpp"
 #include "rclcpp/rclcpp.hpp"
@@ -21,6 +22,9 @@ struct LocalizationParams{
 	std::string start_service = "/start_trajectory";
 	std::string finish_service = "/finish_trajectory";
 	int relative_to_trajectory_id = 0; // the frozen map trajectory
+	// Start pose of trajectory 0 of the frozen map, in the field frame (x, y, z, yaw).
+	// The initial pose is sent from it. All zeros = map frame is field frame (real robot)
+	std::vector<double> origin = {0.0, 0.0, 0.0, 0.0};
 	double timeout_s = 5.0;
 };
 

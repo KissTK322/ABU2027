@@ -1,5 +1,6 @@
 # TaskPlanner parameters (D7.2) and action timings (D8.4 defaults). All keys optional.
 planner:
+  max_tier: L1               # L1 | L2: highest tier the BR plays. L1 = ground and L1 only (no climb, no Mustika). The one setting
   strategy: lookahead        # greedy | lookahead | script | script+greedy
   depth: 3                   # D (lookahead); greedy is always depth 1
   beam: 8                    # B

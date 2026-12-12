@@ -2,7 +2,15 @@
 // Robot Club KMITL (RB27) BR team
 #include "br_core/rules.hpp"
 
+#include <stdexcept>
+
 namespace br {
+
+Tier parseMaxTier(const std::string& s){
+	if(s == "L1" || s == "l1") return Tier::L1;
+	if(s == "L2" || s == "l2") return Tier::L2;
+	throw std::runtime_error("max_tier must be L1 or L2, got '" + s + "'");
+}
 
 bool isMandateTower(const Spot& s, Team team, const RuleOptions& opt){
 	if(!isCompleteTower(s)) return false;
@@ -65,6 +73,7 @@ Legality checkLegal(const WorldState& w, const Action& a, const RuleOptions& opt
 			const Spot* s = findSpot(w, a.poi);
 			if(!s) return no("Place: unknown spot '" + a.poi + "'");
 			if(!s->accessible) return no("Place: spot '" + a.poi + "' is not accessible (opponent exclusive)");
+			if(s->tier == Tier::L2 && !opt.l2Allowed()) return no("Place: spot '" + a.poi + "' is on L2 (max_tier is L1)");
 			const BlockType need = nextLayerNeeds(*s);
 			if(need == BlockType::None) return no("Place: tower on '" + a.poi + "' is already complete");
 			if(!carries(w.br, need))
@@ -85,6 +94,7 @@ Legality checkLegal(const WorldState& w, const Action& a, const RuleOptions& opt
 		}
 
 		case ActionType::ClimbUp:
+			if(!opt.l2Allowed()) return no("ClimbUp: max_tier is L1 (no L2)");
 			if(w.br.tier != Tier::L1) return no("ClimbUp: BR is not on L1");
 			return {};
 		case ActionType::ClimbDown:
@@ -92,6 +102,7 @@ Legality checkLegal(const WorldState& w, const Action& a, const RuleOptions& opt
 			return {};
 
 		case ActionType::GetMustika:
+			if(!opt.l2Allowed()) return no("GetMustika: max_tier is L1 (the Mustika needs L2)");
 			if(!mandateMet(w, w.team, opt)) return no("GetMustika: Sanctuary Mandate not met");
 			if(w.br.n_carry != 0) return no("GetMustika: BR carries a block");
 			if(holdsMustika(w)) return no("GetMustika: BR already holds the Mustika");
@@ -100,6 +111,7 @@ Legality checkLegal(const WorldState& w, const Action& a, const RuleOptions& opt
 			return {};
 
 		case ActionType::Enshrine:
+			if(!opt.l2Allowed()) return no("Enshrine: max_tier is L1 (the Central Pillar is on L2)");
 			if(!holdsMustika(w)) return no("Enshrine: BR does not hold the Mustika");
 			if(w.br.tier != Tier::L2) return no("Enshrine: the Central Pillar is on L2");
 			return {};

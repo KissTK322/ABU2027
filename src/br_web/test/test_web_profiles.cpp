@@ -13,6 +13,7 @@
 #include <gtest/gtest.h>
 
 // our headers
+#include "br_web/web_config.hpp"
 #include "br_web/web_profiles.hpp"
 
 namespace fs = std::filesystem;
@@ -167,4 +168,40 @@ TEST_F(WebProfilesTest, StartTwiceKeepsTheSameProcess){
 	const long pid = profiles->web_info("a").i64Pid;
 	ASSERT_TRUE(profiles->web_start("a", err));
 	EXPECT_EQ(profiles->web_info("a").i64Pid, pid);
+}
+
+TEST_F(WebProfilesTest, MaxTierIsSubstitutedAtStartAndChangesForTheNextStart){
+	tWebConfig c = cfg;
+	c.sMaxTier = "L1";
+	c.mSubst["max_tier"] = "L1";
+	c.vProfiles = {mk("t", "echo tier={max_tier}; sleep 30")};
+	profiles = std::make_unique<WebProfiles>(c);
+	EXPECT_EQ(profiles->web_maxTier(), "L1");
+	std::string err;
+	ASSERT_TRUE(profiles->web_start("t", err));
+	ASSERT_TRUE(waitFor([&](){ return profiles->web_tail("t", 10).find("tier=L1") != std::string::npos; }));
+	profiles->web_stop("t");
+	ASSERT_TRUE(waitFor([&](){ return state("t") == "stopped" || state("t") == "exited"; }));
+	EXPECT_FALSE(profiles->web_setMaxTier("L3"));
+	EXPECT_EQ(profiles->web_maxTier(), "L1");
+	ASSERT_TRUE(profiles->web_setMaxTier("L2"));
+	ASSERT_TRUE(profiles->web_start("t", err));
+	ASSERT_TRUE(waitFor([&](){ return profiles->web_tail("t", 10).find("tier=L2") != std::string::npos; }));
+}
+
+TEST(WebConfigFile, ShippedWebYamlDefaultsToL1AndPassesTheTierToTheAutonomyModes){
+	const tWebConfig c = web_loadConfig(std::string(BR_WEB_DIR) + "/../config/web.yaml");
+	EXPECT_EQ(c.sMaxTier, "L1");
+	int n = 0;
+	for(const auto &p : c.vProfiles){
+		if(p.sName == "fake" || p.sName == "robot"){
+			EXPECT_NE(p.sCommand.find("max_tier:={max_tier}"), std::string::npos) << p.sName;
+			++n;
+		}
+		if(p.sName == "match_gz" || p.sName == "drive_gz" || p.sName == "carto_gz"){
+			EXPECT_NE(p.sCommand.find("BR_MAX_TIER={max_tier}"), std::string::npos) << p.sName;
+			++n;
+		}
+	}
+	EXPECT_EQ(n, 5);
 }

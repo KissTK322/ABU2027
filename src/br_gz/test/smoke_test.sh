@@ -1,5 +1,6 @@
 #!/bin/bash
-# Headless smoke test of br_gz: gz server + robot + bridge, drive 2 s, check odom, lidar, imu, image
+# Headless smoke test of br_gz: gz server + robot +
+# bridge, drive 2 s, check odom, lidar, imu, image
 # usage: smoke_test.sh 2d|3d
 MODE=${1:-2d}
 export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-55}
@@ -50,7 +51,8 @@ if [ -f "$SRC_LAUNCH" ] && [ -f "$SRC_SPAWN" ]; then
 	fi
 fi
 
-# footprint_width of the launch default = grid_params.yaml of br_core (if br_core is around)
+# footprint_width of the launch default =
+# grid_params.yaml of br_core (if br_core is around)
 CORE=$(ros2 pkg prefix --share br_core 2>/dev/null)
 [ -z "$CORE" ] && [ -f "$HERE/../../br_core/config/grid_params.yaml" ] && CORE=$HERE/../../br_core
 if [ -n "$CORE" ] && [ -f "$CORE/config/grid_params.yaml" ]; then

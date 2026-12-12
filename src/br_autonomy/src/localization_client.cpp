@@ -38,11 +38,20 @@ struct LocalizationClient::Impl{
 		req->configuration_directory = p.configuration_directory;
 		req->configuration_basename = p.configuration_basename;
 		req->use_initial_pose = true;
-		req->initial_pose.position.x = want.x;
-		req->initial_pose.position.y = want.y;
-		req->initial_pose.position.z = want_z;
-		req->initial_pose.orientation.z = std::sin(want.yaw / 2.0);
-		req->initial_pose.orientation.w = std::cos(want.yaw / 2.0);
+		// Pose from the map origin (start of trajectory 0).
+		// origin = its x, y, z, yaw in the field frame
+		const double ox = p.origin.size() > 3 ? p.origin[0] : 0.0;
+		const double oy = p.origin.size() > 3 ? p.origin[1] : 0.0;
+		const double oz = p.origin.size() > 3 ? p.origin[2] : 0.0;
+		const double oyaw = p.origin.size() > 3 ? p.origin[3] : 0.0;
+		const double dx = want.x - ox;
+		const double dy = want.y - oy;
+		const double ryaw = want.yaw - oyaw;
+		req->initial_pose.position.x = std::cos(oyaw) * dx + std::sin(oyaw) * dy;
+		req->initial_pose.position.y = -std::sin(oyaw) * dx + std::cos(oyaw) * dy;
+		req->initial_pose.position.z = want_z - oz;
+		req->initial_pose.orientation.z = std::sin(ryaw / 2.0);
+		req->initial_pose.orientation.w = std::cos(ryaw / 2.0);
 		req->relative_to_trajectory_id = p.relative_to_trajectory_id;
 		start_cli->async_send_request(req, [this, gen](rclcpp::Client<cartographer_ros_msgs::srv::StartTrajectory>::SharedFuture f) {
 				if(gen != generation) return;

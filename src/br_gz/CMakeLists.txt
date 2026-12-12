@@ -10,6 +10,9 @@ find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(tf2_ros REQUIRED)
 find_package(geometry_msgs REQUIRED)
+find_package(sensor_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
+find_package(Eigen3 REQUIRED)
 find_package(visualization_msgs REQUIRED)
 find_package(ament_index_cpp REQUIRED)
 find_package(br_interfaces REQUIRED)
@@ -90,6 +93,47 @@ install(
 	DESTINATION lib/${PROJECT_NAME}
 )
 
+
+
+# IMU from the gz odometry, the gz IMU sensor shows
+# the z and pitch teleports of br_gz_terrain as spikes
+add_executable(br_gz_imu
+	src/br_gz_imu.cpp
+)
+
+ament_target_dependencies(
+	br_gz_imu
+	rclcpp
+	nav_msgs
+	sensor_msgs
+)
+
+target_link_libraries(
+	br_gz_imu
+	Eigen3::Eigen
+)
+
+install(
+	TARGETS br_gz_imu
+	DESTINATION lib/${PROJECT_NAME}
+)
+
+# Drops the inf and nan points of the 3D lidar (Cartographer 3D needs finite points)
+add_executable(br_gz_cloud_filter
+	src/br_gz_cloud_filter.cpp
+)
+
+ament_target_dependencies(
+	br_gz_cloud_filter
+	rclcpp
+	sensor_msgs
+)
+
+install(
+	TARGETS br_gz_cloud_filter
+	DESTINATION lib/${PROJECT_NAME}
+)
+
 install(
 	PROGRAMS scripts/br_map_route.sh
 	DESTINATION lib/${PROJECT_NAME}
@@ -129,7 +173,8 @@ if(BUILD_TESTING)
 		ENVIRONMENT "ROS_DOMAIN_ID=56;ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST"
 	)
 
-	# Phase B: the E12 tracker follows paths on the ground, the ramp and L1 (gz server only)
+	# Phase B: the E12 tracker follows paths on
+	# the ground, the ramp and L1 (gz server only)
 	add_test(
 		NAME gz_drive_path
 		COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test/path_test.sh
@@ -151,6 +196,22 @@ if(BUILD_TESTING)
 		TIMEOUT 500
 		RUN_SERIAL TRUE
 		ENVIRONMENT "ROS_DOMAIN_ID=77;ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST"
+	)
+
+	# Phase C: Cartographer 3D localization on the frozen sim map,
+	# pose error under 0.15 m after 20 s of driving (gz server only)
+	# Skipped (77) when ~/br_stack/maps/abu2027_sim_3d.pbstream
+	# is not there, make it with br_map_gz.launch.xml
+	add_test(
+		NAME gz_localize
+		COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test/localize_test.sh
+	)
+	set_tests_properties(
+		gz_localize PROPERTIES
+		TIMEOUT 500
+		RUN_SERIAL TRUE
+		SKIP_RETURN_CODE 77
+		ENVIRONMENT "ROS_DOMAIN_ID=78;ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST"
 	)
 endif()
 

@@ -16,6 +16,7 @@ struct RunResult {
 	int score = 0, transfer = 0, earth = 0, sky = 0, mustika = 0;
 	bool mandate = false, mustika_done = false;
 	int towers_l1 = 0, towers_l2 = 0;
+	int sky_tops = 0;       // complete towers with our colour up (tie-break 2 of the rulebook)
 	double idle_s = 0;
 	int actions = 0, failures = 0, retries = 0, blocked = 0, violations = 0;
 	std::vector<std::string> violation_msgs; // first few
@@ -43,6 +44,7 @@ struct Summary {
 	double mean = 0, std = 0, min = 0, max = 0, p10 = 0, p50 = 0, p90 = 0;
 	double transfer = 0, earth = 0, sky = 0, mustika = 0; // mean breakdown
 	double p_mandate = 0, p_mustika = 0, towers_l1 = 0, towers_l2 = 0;
+	double sky_tops = 0;
 	double idle_mean = 0, actions = 0, failures = 0, retries = 0, blocked = 0;
 	std::vector<int> idle_hist; // 5 s bins, the last bin is open ended
 	long violations = 0;
@@ -53,6 +55,7 @@ Summary summarize(const std::vector<RunResult>& r);
 struct SummaryMeta {
 	std::string scenario, strategy, engine = "planner", team;
 	int depth = 0, beam = 0;
+	std::string max_tier;
 	uint64_t seed = 0;
 };
 // Deterministic text (fixed precision, no wall-clock values).

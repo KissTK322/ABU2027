@@ -234,3 +234,5 @@ dialog h2 { margin-top: 0; }
 .rp-ev span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rp-ev.now { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .rp-legend { margin-bottom: 0; }
+.tier-card { margin-bottom: 10px; }
+.seg { display: flex; gap: 6px; }

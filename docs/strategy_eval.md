@@ -549,3 +549,123 @@ stays in the BR's hand. The effect on the old defaults is below 0.1 points (470.
 Reproduce: `br_sim --scenario tr_follow_opp_medium_script.yaml --strategy lookahead --depth 3 --runs 2000 --seed 1
 --threads 3 --sweep "planner.shared_tower_last=0|1"`; old defaults by adding
 `rules.a1=0,rules.a2=0,rules.mandate_requires_own_sky=0` to the sweep. Raw outputs are kept outside the workspace.
+
+## 12. L1 only (no L2, no Mustika)
+
+Decision of 2026-12-11: the BR plays the ground and Level 1 only for now (it cannot climb to L2 yet). The Mustika has to be
+enshrined on the Central Pillar on L2 by the BR, and the towers on L2 need the BR on L2, so both are out. The setting is
+`planner.max_tier` in `planner.yaml` (`L1` default, `L2` = the game of sections 1 to 11); `br_sim` takes `--max-tier L1|L2`.
+Simulation only. Every duration, the TR behaviour, the opponent behaviour and the failure rates are guesses (same model as sections 1 to 11).
+
+What `max_tier L1` changes:
+
+- The action model never offers `ClimbUp`, `Place` on an L2 spot, `GetMustika` or `Enshrine`; `checkLegal` rejects them too.
+- The leaf heuristic has no Mustika term, no mandate-progress term and no L2 partial bonus (the mandate gives no points by itself).
+  The tower, transfer and Sky-colour values stay (`w_partial`, `partial_bonus`, `w_shared_risk`, `w_carry_*`). `shared_tower_last`
+  is not applied: it only protects the mandate.
+- In `br_sim` the TR does not fetch the Mustika (it would only keep the TR busy). The opponent model is unchanged and still builds on L2.
+- Score = transfer points + Earth + Sky points of towers on L1.
+
+### 12.1 Strategies (2000 runs, seed 1, beam 8, weights unchanged, violations 0 in every row)
+
+Scenario files `tr_follow_no_opp`, `tr_follow_opp_medium`, `tr_follow_opp_strong`, `tr_script_slow` (plain files, no `br_script`).
+Mean is given with its 95 % half-width. "Sky tops" = complete towers with our colour facing up, per match (tie-break 2 of the rulebook);
+on L1 this is also the number of towers that count for us. "Transfer" = points from blocks delivered by the TR (5 each), per match.
+
+| scenario | strategy | mean +- | std | p10 / p50 / p90 | Sky tops | transfer pts | towers |
+|---|---|---|---|---|---|---|---|
+| no opponent | greedy | 316.3 +- 1.6 | - | 270 / 310 / 370 | 3.08 | 87.5 | 3.08 |
+| no opponent | lookahead D=2 | 335.5 +- 1.7 | - | 290 / 330 / 370 | 3.36 | 88.7 | 3.36 |
+| no opponent | lookahead D=3 | 341.2 +- 1.9 | 42.7 | 285 / 370 / 375 | 3.30 | 90.6 | 3.30 |
+| medium | greedy | 280.0 +- 1.5 | - | 245 / 280 / 320 | 2.44 | 86.5 | 2.44 |
+| medium | lookahead D=2 | 288.9 +- 1.7 | - | 245 / 290 / 335 | 2.60 | 87.1 | 2.60 |
+| medium | lookahead D=3 | 295.8 +- 1.9 | 43.2 | 240 / 295 / 360 | 2.62 | 87.9 | 2.62 |
+| strong | greedy | 249.8 +- 1.3 | - | 210 / 250 / 290 | 2.07 | 81.8 | 2.07 |
+| strong | lookahead D=2 | 255.0 +- 1.4 | - | 215 / 255 / 295 | 2.20 | 82.0 | 2.20 |
+| strong | lookahead D=3 | 257.3 +- 1.7 | 38.7 | 210 / 255 / 305 | 2.13 | 83.1 | 2.13 |
+| slow scripted TR | greedy | 288.1 +- 1.6 | - | 240 / 300 / 330 | 2.47 | 89.9 | 2.47 |
+| slow scripted TR | lookahead D=2 | 299.4 +- 1.6 | - | 260 / 300 / 330 | 2.63 | 89.9 | 2.63 |
+| slow scripted TR | lookahead D=3 | 304.0 +- 1.8 | 41.6 | 250 / 300 / 370 | 2.63 | 89.9 | 2.63 |
+
+Paired differences (same per-run seeds), mean (standard error):
+
+| scenario | D=2 - greedy | D=3 - D=2 | D=3 - greedy |
+|---|---|---|---|
+| no opponent | +19.2 (0.8) | +5.8 (1.0) | +24.9 (1.0) |
+| medium | +8.9 (0.7) | +6.9 (0.9) | +15.8 (0.9) |
+| strong | +5.2 (0.6) | +2.3 (0.7) | +7.6 (0.8) |
+| slow scripted TR | +11.3 (0.8) | +4.6 (0.8) | +15.9 (0.9) |
+
+The ranking is the same as with L2 (D=3 > D=2 > greedy), but the gaps are smaller: D=3 is 8 to 25 points above greedy, about 3 to 8 %
+of the mean. The spread is much smaller than in the L2 game (std about 40 against 95 to 110) because no Mustika run is left to win or lose.
+Keep `lookahead`, D=3, B=8.
+
+### 12.2 L1 only against the full game (same seeds)
+
+Same runs with `--max-tier L2`, lookahead D=3 (these reproduce section 11.2). Paired difference = L1 minus L2.
+
+| scenario | L1 mean | L2 mean | paired diff (se) | L1 p10 / p90 | L2 p10 / p90 | L2 P(mustika) |
+|---|---|---|---|---|---|---|
+| no opponent | 341.2 | 521.3 | -180.1 (2.1) | 285 / 375 | 455 / 605 | 0.921 |
+| medium | 295.8 | 477.3 | -181.5 (2.1) | 240 / 360 | 295 / 565 | 0.861 |
+| strong | 257.3 | 429.1 | -171.8 (2.3) | 210 / 305 | 240 / 540 | 0.742 |
+| slow scripted TR | 304.0 | 473.4 | -169.4 (2.0) | 250 / 370 | 260 / 550 | 0.824 |
+
+In the guessed model the L2 game is worth about 170 to 180 points more than the L1-only game (the Mustika alone is worth 185 to 230 points on average). The L1-only game also has a much smaller spread (std about 40 against 95 to 110). This is the price of the decision, not a finding about the robot.
+Greedy and D=2 under L2 are in section 11.2. The L2 mode itself is unchanged and its regression baselines still pass.
+
+### 12.3 Weights for L1 (medium, D=3, seed 1, one at a time)
+
+Only the weights that still act on L1 were screened (the mandate and Mustika weights have no effect). Paired difference to the
+current value, mean (se); nominal mean 295.8.
+
+| weight | values tried | best change | note |
+|---|---|---|---|
+| `w_partial` | 0, 0.5, 2, 3 | none (1 is best, 0 -10.3, 2 -4.7, 3 -79) | |
+| `partial_bonus[1]` | 0, 2.5, 10, 20 | 20: +4.7 (1.1) | negative in 3 of 12 contexts, see below |
+| `partial_bonus[2]` | 0, 7.5, 30, 60 | none (all negative) | |
+| `w_shared_risk` | 0 to 20 | none | no effect in these runs (cause not investigated) |
+| `w_carry_hold` | 0, 2, 8, 16 | none (4 is best) | |
+| `w_carry_end` | 0, 4, 16 | 0: +1.6 (0.1) | positive in all 12 contexts, +0.5 to +3.7 |
+| `carry_end_window_s` | 10, 40 | 10: +1.6 (0.1) | same effect as `w_carry_end` 0 |
+| `eps_s` | 0.5, 2, 4 | none (within 0.2) | |
+| `endgame_margin_s` | 3, 10 | 3: +3.0 (0.3) | a safety margin, not a weight: not tuned on a simulator without real latency |
+
+Validation of the two candidates (`partial_bonus[1]` 20, `w_carry_end` 0) on seeds 1, 2, 3 and 9 other contexts (no / strong opponent,
+slow TR, place time x 0.5 and x 1.5, TR 1.5 x slower and faster, noise x 1.5, failure rates x 2), paired difference to the current weights:
+
+| context | `w_carry_end` 0 | `partial_bonus[1]` 20 |
+|---|---|---|
+| medium, seed 1 / 2 / 3 | +1.6 / +1.7 / +1.5 | +4.7 / +6.5 / +7.1 |
+| no opponent | +2.2 | -6.5 |
+| strong | +1.2 | +6.1 |
+| slow scripted TR | +0.5 | +4.8 |
+| place x 0.5 / x 1.5 | +1.3 / +1.8 | +9.1 / -4.2 |
+| TR slower / faster | +0.7 / +3.7 | +1.9 / +14.1 |
+| noise x 1.5 | +1.7 | +4.1 |
+| failure rates x 2 | +1.5 | -5.4 |
+
+Selection rule of section 5 (larger than 1.96 se, repeats on an independent seed, not negative in the stress contexts):
+`partial_bonus[1]` 20 fails the last test. `w_carry_end` 0 passes all three but is worth 1.6 points (0.5 %), it would need a weight
+set that depends on `max_tier` (the same weight is 8 in the L2 game, where it helps), and its gain comes from the simulator letting
+`Park` drop carried blocks at no cost. **No weight was changed.** `planner.yaml` is the same for L1 and L2.
+
+### 12.4 Tests and baselines
+
+- `Sim.GoldenTimelineZeroNoise` and `Sim.RegressionBaselineLookahead` run with `max_tier = L2` (golden file unchanged).
+- New L1 golden `br_sim/test/golden/tr_follow_no_opp_zero_noise_seed1_L1.csv` (`SimL1.GoldenTimelineZeroNoise`).
+- `SimL1.RegressionBaselineLookahead` (lookahead D=3, 500 runs, seed 1, tolerance 10 points), mean: no opponent 338.0,
+  medium 294.8, strong 256.3, slow scripted TR 303.4.
+- `SimL1.NeverClimbsOrRunsMustika...`, `SimL1.L2ModeStillClimbsAndRunsMustika`, `BtEngineL1.*` (BT engine, zero noise, same action sequence as
+  the planner engine), `MaxTier.*` in `br_bt` (full 181 s matches on the mock backend), `RulesMaxTier.*`, `PlannerMaxTier.*` in `br_core`.
+
+### 12.5 Reproduce
+
+```
+br_sim --scenario tr_follow_opp_medium.yaml --max-tier L1 --strategy lookahead --depth 3 --beam 8 --runs 2000 --seed 1 \
+       --threads 2 --out l1.json --scores l1.csv
+br_sim --scenario tr_follow_opp_medium.yaml --max-tier L2 ...        (full game, for the pairs)
+br_sim ... --sweep "planner.w_carry_end=8|0"                         (one-at-a-time screening, as in section 5)
+```
+The JSON has `max_tier` and `sky_tops_mean`; the `--scores` CSV has a `sky_tops` column. Switching the real stack back to the full game:
+`max_tier: L2` in `planner.yaml`, or `max_tier:=L2` on the launch files, or the Max tier switch on the Launch page of the web app.

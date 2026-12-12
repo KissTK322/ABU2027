@@ -48,6 +48,15 @@
         <h2>Modes</h2>
         <button class="btn" id="stop-all">Stop all</button>
       </div>
+      <div class="card tier-card">
+        <div class="row-between">
+          <div><b>Max tier</b> <span class="muted small" id="tier-note"></span></div>
+          <div class="seg" role="group" aria-label="Max tier">
+            <button class="btn" data-tier="L1">L1 only</button>
+            <button class="btn" data-tier="L2">L1 + L2</button>
+          </div>
+        </div>
+      </div>
       <div class="cards" id="profile-cards"></div>
     </section>
 
@@ -75,6 +84,7 @@
           <div><span class="k">Score</span> <b id="m-score">0</b></div>
           <div><span class="k">Mandate</span> <b id="m-mandate">-</b></div>
           <div><span class="k">Mustika</span> <b id="m-mustika">-</b></div>
+          <div><span class="k">Max tier (next start)</span> <b id="m-tier">-</b></div>
           <div><span class="k">Carry</span> <b id="m-carry">-</b></div>
           <div><span class="k">Transfer</span> <b id="m-transfer">-</b></div>
         </div>

@@ -230,8 +230,10 @@ TEST(Nodes, NavigateToUnknownPoiFailsWithoutMoving){
 	EXPECT_EQ(rig.mock->n_start_path, 0);
 }
 
-TEST(Nodes, ClimbTierConfirmFailsWhenZDisagrees){
-	Rig rig;
+TEST(Nodes, ClimbTierConfirmFailsWhenZDisagreesInZMode){
+	br_bt::BrParams zp;
+	zp.tier_from_z = true; // old mode, the event mode is in test_tier_events.cpp
+	Rig rig("lookahead", br::Team::Blue, zp);
 	setScenario(rig, br::Tier::L2, {0.8, 0.8, 0}, "", {}, {});
 	rig.mock->truth.br.tier = br::Tier::L1; // z is 0.6 but the tree believes L2 (0.9)
 	BT::Tree t = rig.factory.createTreeFromText(R"(<root BTCPP_format="4" main_tree_to_execute="T"><BehaviorTree ID="T">

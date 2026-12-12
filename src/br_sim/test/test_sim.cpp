@@ -21,6 +21,7 @@ ResourceSpec makeSpec(const std::string& scenario_file, const std::string& strat
 	rs.tm = br::TimeModel::load(rs.time_path);
 	rs.planner = br::loadPlannerParams(rs.planner_path);
 	rs.planner.strategy = strategy;
+	rs.planner.max_tier = br::Tier::L2; // these tests play the full L2 game, L1 tests set it themselves
 	return rs;
 }
 
@@ -205,5 +206,104 @@ TEST(Sim, RegressionBaselineLookahead){
 		EXPECT_EQ(s.violations, 0) << b.scenario;
 		EXPECT_GE(s.mean, b.mean - 10.0) << b.scenario;
 		EXPECT_GE(s.p_mandate, b.p_mandate - 0.03) << b.scenario;
+	}
+}
+
+// max_tier L1: ground and L1 only. Same seeds, TR does not fetch the Mustika
+namespace {
+ResourceSpec l1Spec(const std::string& scenario_file, const std::string& strategy = "lookahead"){
+	ResourceSpec rs = makeSpec(scenario_file, strategy);
+	rs.planner.max_tier = br::Tier::L1;
+	return rs;
+}
+} // namespace
+
+TEST(SimL1, GoldenTimelineZeroNoise){
+	ResourceSpec rs = l1Spec("tr_follow_no_opp.yaml");
+	rs.scenario.noise.scale = 0.0;
+	SimResources res(rs);
+	McOptions mc;
+	mc.runs = 1;
+	mc.seed = 1;
+	mc.threads = 1;
+	mc.timeline_runs = 1;
+	const auto runs = runMonteCarlo(res, mc);
+	std::ostringstream o;
+	writeTimelineCsv(o, runs, 1);
+	EXPECT_EQ(o.str(), slurp(std::string(BR_SIM_TEST_DIR) + "/golden/tr_follow_no_opp_zero_noise_seed1_L1.csv"));
+	EXPECT_EQ(runs[0].violations, 0);
+}
+
+TEST(SimL1, NeverClimbsOrRunsMustikaAndHasNoViolations){
+	for(const char* sc : {"tr_follow_no_opp.yaml", "tr_follow_opp_medium.yaml", "tr_script_slow.yaml"})
+		for(const char* st : {"greedy", "lookahead", "script+greedy"}){
+			SimResources res(l1Spec(sc, st));
+			McOptions mc;
+			mc.runs = 60;
+			mc.timeline_runs = 60;
+			const auto rr = runMonteCarlo(res, mc);
+			for(const auto& r : rr){
+				EXPECT_EQ(r.violations, 0) << sc << " " << st;
+				EXPECT_EQ(r.towers_l2, 0) << sc << " " << st;
+				EXPECT_EQ(r.mustika, 0) << sc << " " << st;
+				EXPECT_FALSE(r.mustika_done) << sc << " " << st;
+				for(const auto& row : r.timeline){
+					if(row.actor != "BR") continue;
+					EXPECT_NE(row.action, "ClimbUp") << sc << " " << st;
+					EXPECT_NE(row.action, "GetMustika") << sc << " " << st;
+					EXPECT_NE(row.action, "Enshrine") << sc << " " << st;
+				}
+			}
+			EXPECT_GT(summarize(rr).mean, 100.0) << sc << " " << st;
+		}
+}
+
+TEST(SimL1, L2ModeStillClimbsAndRunsMustika){
+	SimResources res(makeSpec("tr_follow_no_opp.yaml"));
+	McOptions mc;
+	mc.runs = 40;
+	mc.timeline_runs = 40;
+	const auto rr = runMonteCarlo(res, mc);
+	const Summary s = summarize(rr);
+	EXPECT_GT(s.p_mustika, 0.8);
+	EXPECT_GT(s.towers_l2, 0.0);
+	int climbs = 0;
+	for(const auto& r : rr)
+		for(const auto& row : r.timeline)
+			if(row.actor == "BR" && row.action == "ClimbUp") ++climbs;
+	EXPECT_GT(climbs, 0);
+}
+
+TEST(SimL1, ScenarioKeyAndPlannerYamlDefault){
+	const ResourceSpec rs = makeSpec("tr_follow_no_opp.yaml");
+	EXPECT_EQ(br::loadPlannerParams(rs.planner_path).max_tier, br::Tier::L1); // yaml default
+	ResourceSpec a = l1Spec("tr_follow_no_opp.yaml");
+	a.scenario.max_tier = "L2"; // the scenario key wins over the planner value
+	SimResources res(a);
+	EXPECT_EQ(res.scenario().rules.max_tier, br::Tier::L2);
+	EXPECT_EQ(res.rs.planner.max_tier, br::Tier::L2);
+	EXPECT_EQ(SimResources(l1Spec("tr_follow_no_opp.yaml")).scenario().rules.max_tier, br::Tier::L1);
+}
+
+TEST(SimL1, RegressionBaselineLookahead){
+	// Baseline: max_tier L1, lookahead D=3, 500 runs, seed 1 (libm differences only)
+	struct Baseline {
+		const char* scenario;
+		double mean;
+	};
+	const Baseline base[] = {
+		{"tr_follow_no_opp.yaml", 338.0},
+		{"tr_follow_opp_medium.yaml", 294.8},
+		{"tr_follow_opp_strong.yaml", 256.3},
+		{"tr_script_slow.yaml", 303.4},
+	};
+	for(const Baseline& b : base){
+		SimResources res(l1Spec(b.scenario));
+		McOptions mc;
+		mc.runs = 500;
+		mc.seed = 1;
+		const Summary s = summarize(runMonteCarlo(res, mc));
+		EXPECT_EQ(s.violations, 0) << b.scenario;
+		EXPECT_GE(s.mean, b.mean - 10.0) << b.scenario;
 	}
 }

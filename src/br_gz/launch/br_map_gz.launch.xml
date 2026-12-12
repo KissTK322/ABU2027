@@ -1,7 +1,14 @@
-<!-- Map the field in Gazebo: Cartographer 3D mapping with the 16 beam lidar and the gz IMU (phase C)
-	The E12 tracker drives the gz robot over a scripted route (ground, ramp, L1, L2 climb, back), br_gz_terrain sets z and pitch
-	cartographer_node gives map -> odom (no static transform here), the trajectory starts at the blue start_B pose, so the map is in the field frame
-	At the end the script calls /finish_trajectory and /write_state, the map is pbstream (default ~/br_stack/maps/abu2027_sim_3d.pbstream)
+<!-- Map the field in Gazebo: Cartographer 3D mapping with the 16
+	beam lidar and the IMU made from the gz odometry (phase C)
+	The E12 tracker drives the gz robot over a scripted route (ground,
+	ramp, L1, L2 climb, back), br_gz_terrain sets z and pitch
+	The tracker uses the gz truth (static map -> odom), cartographer_node
+	only maps: its TF goes to /tf_carto, so the two do not clash
+	  (Cartographer 3D in the loop drifts 0.3 m and more on L1 in this
+	  sparse sim field, the robot then gets lost, see br_gz/README.md)
+	The trajectory starts at the blue start_B pose, so the map is in the field frame
+	At the end the script calls /finish_trajectory and /write_state, the
+	map is pbstream (default ~/br_stack/maps/abu2027_sim_3d.pbstream)
 	auto_route false: only the sim and cartographer, send paths and finish by hand
 	Needs about 2000 MB of free RAM -->
 <launch>
@@ -21,7 +28,6 @@
 		<arg name="lidar_mode" value="3d"/>
 		<arg name="autonomy" value="false"/>
 		<arg name="pose_source" value="truth"/>
-		<arg name="static_map_odom" value="false"/>
 		<arg name="software_render" value="$(var software_render)"/>
 	</include>
 
@@ -30,6 +36,8 @@
 		<param name="use_sim_time" value="true"/>
 		<remap from="imu" to="/imu"/>
 		<remap from="points2" to="/cloud"/>
+		<remap from="odom" to="/odom"/>
+		<remap from="/tf" to="/tf_carto"/>
 	</node>
 
 	<!-- Route after the sim is up, the script waits for the lidar and cartographer -->

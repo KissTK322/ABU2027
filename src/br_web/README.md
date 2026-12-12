@@ -25,7 +25,7 @@ Edit `config/web.yaml` (PIN, port, profiles) and restart the server; with `--sym
 
 - **Ready** : checklist (web STOP released, profiles marked `required_for_ready` running, temperature, CPU).
 - **Status** : CPU, temperature, memory, load, CPU of the web server itself, running modes.
-- **Launch** : one card per profile of `web.yaml` with Start / Stop / Log, and Stop all.
+- **Launch** : one card per profile of `web.yaml` with Start / Stop / Log, and Stop all. A Max tier switch (L1 only / L1 + L2) sets `{max_tier}` for the next start of the profiles that start the autonomy (`fake`, `robot`, `match_gz`, `drive_gz`, `carto_gz`); the start value is `max_tier` in `web.yaml` (default `L1`), a restart of the server resets it. The Match page shows it.
 - **Drive** : two touch pads (move, turn) and keyboard W/S, A/D, Q/E. The page repeats the command every 100 ms while a
   pad or key is held; when it stops for 300 ms the server sends one zero `cmd_vel` and goes quiet. Limits `drive.max_v`
   and `drive.max_w` of `web.yaml`. Refused while the web STOP is latched, or in `match_mode` while a match runs.
@@ -55,7 +55,8 @@ All calls need the PIN as header `X-Pin` (or `?pin=` for `<img>` and WebSocket U
 
 | Call | Result |
 |---|---|
-| `GET /api/config` | port, profiles, team, match_mode (never the PIN) |
+| `POST /api/config/max_tier` | body `{max_tier: "L1" or "L2"}`, used at the next start of a profile |
+| `GET /api/config` | port, profiles, team, match_mode, max_tier (never the PIN) |
 | `GET /api/status[?topics=1]` | cpu, temperature, memory, load, web CPU, profile states, estop |
 | `POST /api/profiles/<name>/start` `/stop` | `{ok}` |
 | `GET /api/profiles/<name>/log?lines=N` | `{log}` |

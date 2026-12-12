@@ -3,6 +3,7 @@
   ros__parameters:
     team: blue                     # blue | red (also selects the mirrored field)
     strategy: ""                   # "" = planner.yaml; greedy | lookahead | script | script+greedy
+    max_tier: ""                   # "" = planner.yaml (L1: ground + L1 only, no climb, no Mustika) | L1 | L2 overrides it
     config_dir: ""                 # "" = share/br_core/config
     tree_file: ""                  # "" = share/br_bt/trees/br_main.xml
     match_mode: false              # true: set_world_fact is refused (competition)
@@ -13,6 +14,10 @@
     base_frame: base_link
     base_link_height: 0.5          # lidar height above the tier surface, must match the TF z offset (placeholder, real robot value not known yet)
     tier_z_tol: 0.12
+    tier_source: events            # events: tier state changes by BT events, z only warns | z: old z -> tier mode
+    tier_suspect_window_s: 3.0     # z must disagree with the tier state this long before localization_suspect
+    tier_suspect_margin_m: 0.3     # allowed z - base_link_height distance to the floor of the tier state
+    tier_confirm_wait_s: 0.5       # ConfirmTier waits this long for z at most, then only warns
     tf_timeout_s: 0.5              # TF older than this: localizationOk() false
     transfer_obs_timeout_s: 1.5    # perception older than this: the BT assumes TR deliveries
     latched_inputs: true           # start/freeze are subscribed transient_local; the publishers must match
@@ -39,6 +44,8 @@
       mode: none
       configuration_directory: ""  # directory with br_localize_3d.lua
       configuration_basename: br_localize_3d.lua
+      # origin: x, y, z, yaw of the trajectory 0 start of the frozen map in the field frame, zeros when the map frame is the field frame
+      origin: [0.0, 0.0, 0.0, 0.0]
       start_service: /start_trajectory
       finish_service: /finish_trajectory
       timeout_s: 5.0

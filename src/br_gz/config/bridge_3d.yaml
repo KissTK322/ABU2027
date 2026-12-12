@@ -1,5 +1,5 @@
-# lidar_mode 3d
-- ros_topic_name: /cloud
+# lidar_mode 3d, br_gz_cloud_filter makes /cloud from /cloud_raw (no inf or nan points)
+- ros_topic_name: /cloud_raw
   gz_topic_name: /br/scan/points
   ros_type_name: sensor_msgs/msg/PointCloud2
   gz_type_name: gz.msgs.PointCloudPacked

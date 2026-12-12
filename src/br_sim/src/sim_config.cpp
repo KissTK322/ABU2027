@@ -98,6 +98,8 @@ Scenario loadScenario(const std::string& path){
 		rd(z, "p_fail_mustika", s.noise.p_fail_mustika, "scenario.noise");
 		rd(z, "pick_timeout_s", s.noise.pick_timeout_s, "scenario.noise");
 	}
+	rd(n, "max_tier", s.max_tier, "scenario");
+	if(!s.max_tier.empty()) br::parseMaxTier(s.max_tier); // throws on a bad value
 	if(const YAML::Node r = n["rules"]){
 		rd(r, "a1_mandate_allows_opponent_earth", s.rules.a1_mandate_allows_opponent_earth, "scenario.rules");
 		rd(r, "a2_stack_on_opponent_earth", s.rules.a2_stack_on_opponent_earth, "scenario.rules");
@@ -141,6 +143,8 @@ SimResources::SimResources(ResourceSpec s)
 	: rs(std::move(s)),
 	spec(br::FieldSpec::load(rs.field_path, rs.scenario.team)),
 	gp(br::GridParams::load(rs.grid_path)){
+	if(!rs.scenario.max_tier.empty()) rs.planner.max_tier = br::parseMaxTier(rs.scenario.max_tier);
+	rs.scenario.rules.max_tier = rs.planner.max_tier; // planner params are the one source
 	const TrCfg& tr = rs.scenario.tr;
 	if(tr.first_delivery_s >= 0) rs.tm.tr_first_delivery_s = tr.first_delivery_s;
 	if(tr.earth_trip_s >= 0) rs.tm.tr_earth_trip_s = tr.earth_trip_s;

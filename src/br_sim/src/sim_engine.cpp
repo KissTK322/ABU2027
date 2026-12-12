@@ -174,6 +174,8 @@ RunResult runPlannerEngine(const SimResources& res, uint64_t run_seed, bool want
 	rr.mandate = sim.truth().mandate_met;
 	rr.mustika_done = sim.truth().mustika == br::MustikaState::Enshrined && rr.mandate;
 	for(const auto& s : sim.truth().spots)
+		if(br::isCompleteTower(s) && s.layer[2].team == sc.team) ++rr.sky_tops;
+	for(const auto& s : sim.truth().spots)
 		if(br::isMandateTower(s, sc.team, rules)) (s.tier == br::Tier::L2 ? rr.towers_l2 : rr.towers_l1)++;
 	rr.idle_s = sim.idleSeconds() + wait_idle;
 	if(want_timeline){
@@ -224,6 +226,7 @@ Summary summarize(const std::vector<RunResult>& r){
 		s.p_mustika += x.mustika_done;
 		s.towers_l1 += x.towers_l1;
 		s.towers_l2 += x.towers_l2;
+		s.sky_tops += x.sky_tops;
 		s.idle_mean += x.idle_s;
 		s.actions += x.actions;
 		s.failures += x.failures;
@@ -236,7 +239,7 @@ Summary summarize(const std::vector<RunResult>& r){
 	}
 	const double n = s.runs;
 	for(double* p : {&s.mean, &s.transfer, &s.earth, &s.sky, &s.mustika, &s.p_mandate, &s.p_mustika, &s.towers_l1,
-	                 &s.towers_l2, &s.idle_mean, &s.actions, &s.failures, &s.retries, &s.blocked})
+	                 &s.towers_l2, &s.sky_tops, &s.idle_mean, &s.actions, &s.failures, &s.retries, &s.blocked})
 		*p /= n;
 	double v = 0;
 	for(double x : sc) v += (x - s.mean) * (x - s.mean);
@@ -264,6 +267,7 @@ void writeSummaryJson(std::ostream& os, const SummaryMeta& m, const Summary& s, 
 	os << p << "  \"strategy\": \"" << m.strategy << "\",\n";
 	os << p << "  \"engine\": \"" << m.engine << "\",\n";
 	os << p << "  \"team\": \"" << m.team << "\",\n";
+	os << p << "  \"max_tier\": \"" << m.max_tier << "\",\n";
 	os << p << "  \"depth\": " << m.depth << ",\n";
 	os << p << "  \"beam\": " << m.beam << ",\n";
 	os << p << "  \"seed\": " << m.seed << ",\n";
@@ -276,6 +280,7 @@ void writeSummaryJson(std::ostream& os, const SummaryMeta& m, const Summary& s, 
 	os << p << "  \"p_mandate\": " << num(s.p_mandate) << ",\n";
 	os << p << "  \"p_mustika\": " << num(s.p_mustika) << ",\n";
 	os << p << "  \"towers_mean\": {\"L1\": " << num(s.towers_l1) << ", \"L2\": " << num(s.towers_l2) << "},\n";
+	os << p << "  \"sky_tops_mean\": " << num(s.sky_tops) << ",\n";
 	os << p << "  \"idle_s_mean\": " << num(s.idle_mean) << ",\n";
 	os << p << "  \"idle_hist_5s\": [";
 	for(size_t i = 0; i < s.idle_hist.size(); ++i) os << (i ? ", " : "") << s.idle_hist[i];

@@ -35,6 +35,8 @@ NodeStatus InitLocalizationAction::onStart(){
 	w.br.tier = zone == 2 ? Tier::L1 : Tier::Ground;
 	if(zone == 2 && !w.br.entered_L1_once) brContext->log("WARN: L1 retry zone used before the BR ever entered L1");
 	br::touch(w);
+	// A start or retry press sets the zone tier and its grid
+	if(!brContext->params.tier_from_z) brContext->setTier(*brBackend, w.br.tier, zone == 2 ? "retry press" : "start press", true);
 	brBackend->reinitLocalization(p, brContext->tierZ(w.br.tier) + brContext->params.base_link_height);
 	brContext->init_seq = si.seq;
 	brContext->init_done = true;
@@ -60,6 +62,10 @@ NodeStatus NoNewStartCondition::tick(){
 
 NodeStatus LocalizationOkCondition::tick(){
 	if(!brBackend->localizationOk()) return NodeStatus::FAILURE;
+	if(!brContext->params.tier_from_z){
+		brContext->checkTierZ(*brBackend); // sets localization_suspect, never fails the tree
+		return NodeStatus::SUCCESS;
+	}
 	const double expect = brContext->tierZ(brContext->world.br.tier) + brContext->params.base_link_height;
 	return std::fabs(brBackend->poseZ() - expect) <= brContext->params.tier_z_tol ? NodeStatus::SUCCESS : NodeStatus::FAILURE;
 }

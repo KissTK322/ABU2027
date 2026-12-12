@@ -53,6 +53,13 @@ PlannerParams loadPlannerParams(const std::string& path){
 	PlannerParams p;
 	const YAML::Node n = root["planner"] ? root["planner"] : root;
 	readKey(n, "strategy", p.strategy, "planner");
+	std::string max_tier = toString(p.max_tier);
+	readKey(n, "max_tier", max_tier, "planner");
+	try{
+		p.max_tier = parseMaxTier(max_tier);
+	}catch(const std::exception& e){
+		throw std::runtime_error(std::string("planner yaml: planner.max_tier: ") + e.what());
+	}
 	readKey(n, "depth", p.depth, "planner");
 	readKey(n, "beam", p.beam, "planner");
 	readKey(n, "endgame_margin_s", p.endgame_margin_s, "planner");
@@ -139,8 +146,10 @@ double TaskPlanner::leafHeuristic(const WorldState& w) const {
 	const PlannerParams& P = params_;
 	const double left = w.t_end - w.t;
 	double h = 0.0;
+	const bool l2 = model_.rules().l2Allowed();
 
 	for(const auto& s : w.spots){
+		if(s.tier == Tier::L2 && !l2) continue;
 		if(!s.accessible || s.height < 1 || s.height > 2) continue;
 		if(s.layer[0].type != BlockType::Earth || s.layer[0].team != w.team) continue;
 		const double need = (3 - s.height) * 4.0 + 4.0; // rough finishing time
@@ -150,7 +159,9 @@ double TaskPlanner::leafHeuristic(const WorldState& w) const {
 
 	const bool held = w.br.mustika || w.mustika == MustikaState::CarriedByBR;
 	const bool mandate_ok = held ? mandateMet(w, w.team, model_.rules()) : mandateSafe(w);
-	if(w.mustika != MustikaState::Enshrined && w.mustika != MustikaState::Invalid && mandate_ok){
+	if(!l2){
+		// max_tier L1: the mandate gives no points by itself, no Mustika terms
+	}else if(w.mustika != MustikaState::Enshrined && w.mustika != MustikaState::Invalid && mandate_ok){
 		const double need = held ? P.t_mustika_held_s : P.t_mustika_chain_s;
 		if(left > need) h += P.w_mandate * 250.0 * (held ? P.p_mustika_held : P.p_mustika);
 	}else if(!mandate_ok){
@@ -162,7 +173,7 @@ double TaskPlanner::leafHeuristic(const WorldState& w) const {
 	// A carried Earth is worth holding; a carried Sky only if a tower of ours waits for it.
 	bool sky_wanted = false;
 	for(const auto& sp : w.spots)
-		if(sp.accessible && sp.height == 2 && sp.layer[0].team == w.team) sky_wanted = true;
+		if(sp.accessible && sp.height == 2 && sp.layer[0].team == w.team && (l2 || sp.tier != Tier::L2)) sky_wanted = true;
 	int useful = 0;
 	for(uint8_t i = 0; i < w.br.n_carry; ++i)
 		if(w.br.carry[i] == BlockType::Earth || sky_wanted) ++useful;
@@ -240,7 +251,7 @@ Decision TaskPlanner::searchDecision(const WorldState& root, int depth){
 			const PlannerParams& P = self->params_;
 			const ActionModel& m = self->model_;
 			std::vector<Action> acts = m.candidates(cur);
-			if(P.shared_tower_last && !sharedSkyAllowed(cur, m.rules()))
+			if(m.rules().l2Allowed() && P.shared_tower_last && !sharedSkyAllowed(cur, m.rules())) // only the mandate needs it
 				acts.erase(std::remove_if(acts.begin(), acts.end(),
 					[&cur](const Action& x) { return completesSharedTower(cur, x); }), acts.end());
 			if(!self->mandateSafe(cur)) // no Mustika call without the spare towers

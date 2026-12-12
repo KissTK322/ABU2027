@@ -55,6 +55,18 @@ class MatrixTimeTable : public ITimeTable {
 	std::map<std::string, std::map<std::string, double> > m_;
 };
 
+inline PlannerParams l2Params(){
+	PlannerParams p;
+	p.max_tier = Tier::L2; // the existing tests play the full L2 game
+	return p;
+}
+
+inline RuleOptions rulesFor(const PlannerParams& p){
+	RuleOptions r;
+	r.max_tier = p.max_tier;
+	return r;
+}
+
 struct Fixture {
 	FieldSpec spec;
 	std::vector<PoiRef> pois;
@@ -65,13 +77,14 @@ struct Fixture {
 		: spec(FieldSpec::load(std::string(BR_CORE_SOURCE_DIR) + "/config/field_2027.yaml", Team::Blue)),
 		pois(poiRefsFromField(spec)),
 		table(pois),
-		model(params.timing, table, pois){}
+		params(l2Params()),
+		model(params.timing, table, pois, rulesFor(params)){}
 	explicit Fixture(const PlannerParams& p)
 		: spec(FieldSpec::load(std::string(BR_CORE_SOURCE_DIR) + "/config/field_2027.yaml", Team::Blue)),
 		pois(poiRefsFromField(spec)),
 		table(pois),
 		params(p),
-		model(params.timing, table, pois){}
+		model(params.timing, table, pois, rulesFor(params)){}
 
 	WorldState world() const {
 		WorldState w = makeInitialWorld(spec, Team::Blue);

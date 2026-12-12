@@ -27,12 +27,20 @@ namespace {
 constexpr double kEps = 1e-9;
 }
 
+namespace {
+TrCfg trCfg(const SimResources& res){
+	TrCfg c = res.scenario().tr;
+	c.fetch_mustika = res.scenario().rules.l2Allowed(); // L1: the Mustika stays on its pillar
+	return c;
+}
+} // namespace
+
 SimWorld::SimWorld(const SimResources& res, uint64_t seed)
 	: res_(res),
 	truth_(br::makeInitialWorld(res.spec, res.scenario().team)),
 	noise_rng_(splitmix64(seed + 1)),
 	fail_rng_(splitmix64(seed + 2)),
-	tr_(res.scenario().tr, res.timings, res.scenario().noise.sigma_tr * res.scenario().noise.scale,
+	tr_(trCfg(res), res.timings, res.scenario().noise.sigma_tr * res.scenario().noise.scale,
 	    splitmix64(seed + 3)),
 	opp_(res.scenario().opp, res.scenario().team, splitmix64(seed + 4)){
 	truth_.t_end = res.scenario().duration_s;
