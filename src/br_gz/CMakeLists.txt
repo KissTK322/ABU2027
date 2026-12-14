@@ -9,6 +9,7 @@ add_compile_options(-Wall -Wextra -Wpedantic)
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(tf2_ros REQUIRED)
+find_package(tf2_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
@@ -85,6 +86,7 @@ ament_target_dependencies(
 	br_gz_pose_check
 	rclcpp
 	tf2_ros
+	tf2_msgs
 	geometry_msgs
 )
 
@@ -134,8 +136,25 @@ install(
 	DESTINATION lib/${PROJECT_NAME}
 )
 
+# Mecanum drive model between the tracker and gz VelocityControl
+add_executable(br_gz_mecanum
+	src/br_gz_mecanum.cpp
+)
+
+ament_target_dependencies(
+	br_gz_mecanum
+	rclcpp
+	geometry_msgs
+	nav_msgs
+)
+
 install(
-	PROGRAMS scripts/br_map_route.sh
+	TARGETS br_gz_mecanum
+	DESTINATION lib/${PROJECT_NAME}
+)
+
+install(
+	PROGRAMS scripts/br_map_route.sh scripts/br_loc_route.sh scripts/br_mem_cap.sh
 	DESTINATION lib/${PROJECT_NAME}
 )
 install(
@@ -147,6 +166,9 @@ install(
 ament_environment_hooks(env-hooks/br_gz.dsv)
 
 if(BUILD_TESTING)
+	find_package(ament_cmake_gtest REQUIRED)
+	ament_add_gtest(test_mecanum_limits test/test_mecanum_limits.cpp)
+
 	# Needs the gz server and software rendering, one test at a time (RAM)
 	foreach(mode 2d 3d)
 		add_test(
@@ -200,7 +222,7 @@ if(BUILD_TESTING)
 
 	# Phase C: Cartographer 3D localization on the frozen sim map,
 	# pose error under 0.15 m after 20 s of driving (gz server only)
-	# Skipped (77) when ~/br_stack/maps/abu2027_sim_3d.pbstream
+	# Skipped (77) when ~/br_stack/maps/abu2027_sim_3d_U.pbstream
 	# is not there, make it with br_map_gz.launch.xml
 	add_test(
 		NAME gz_localize

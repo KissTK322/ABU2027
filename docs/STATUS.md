@@ -64,6 +64,7 @@ Environment order: `/opt/ros/jazzy/setup.bash`, then `~/br_stack/carto_ws/env_ca
 | Trajectory maker | `br` (same path as `irob`, less CPU, no patch needed); `irob` still selectable | trajectory_choice.md |
 | Robot size | 0.70 x 0.70 m placeholder (biggest legal start size; grid model works up to radius 0.40) | footprint.md |
 | Tier limit | The BR plays ground and L1 only for now (it cannot climb to L2): `planner.max_tier: L1` in `br_core/config/planner.yaml` is the default and the one source (planner, BT, br_sim, br_autonomy). No climb, no L2 towers, no Mustika (needs L2). Back to the full game: `max_tier: L2` in `planner.yaml`, or `max_tier:=L2` on `br_fake.launch.xml` / `br_robot.launch.xml` (also `BR_MAX_TIER=L2` for the br_gz launch files), `br_sim --max-tier L2`, or the Max tier switch on the Launch page (`max_tier` in `br_web/config/web.yaml`). L1-only results: strategy_eval.md section 12 (lookahead D=3 stays) | strategy_eval.md |
+| Lidar mounting | Upright (team decision, the tilted mount is not continued). Sim: with wheel odometry the pose stays on L1 (0.2 to 0.3 m xy, full match score 250), the ground / ramp xy error is 0.13 to 0.27 m, limited by the sim map (not by the tuning). Needs the real robot: the real hall has a ceiling and walls (the sim has none, upright on L1 sees 59 points per scan), the sim terrain z is set by a node (no wheel physics), `mecanum_a` is a limiter and not wheel physics, the real scan is stamped late and skewed (sim is not) | localization_howto.md section 6 |
 | Style | E12 style, short simple comments | style_guide.md |
 
 ## 6. Needs the real robot or the user
@@ -75,6 +76,7 @@ Environment order: `/opt/ros/jazzy/setup.bash`, then `~/br_stack/carto_ws/env_ca
 - Real action times (place, pick, climb) and TR delivery speed: the strategy results depend on them.
 - CPU on the Orange Pi 5 Pro with the full stack; the CPU patches in the E12 repos are not tested on hardware.
 - Odometry scale changed by the iRob_controller patch (measured dt): re-check the tuning.
+- Lidar mounting height / upright check on the real robot: real ceiling and wall returns on L1, real odometry slip and scan skew (sim limits in localization_howto.md 6.3 to 6.8); the sim map U should be remade (it is 0.1 to 0.25 m warped, junk submaps).
 - Rule questions Q1-Q6 for the organisers: rule_questions.md.
 
 ## 7. Not done yet

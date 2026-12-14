@@ -18,7 +18,7 @@ options = {
   provide_odom_frame = false,
   publish_frame_projected_to_2d = false,   -- keep full 3D pose: the tier (z) matters to br_autonomy
   use_pose_extrapolator = true,
-  use_odometry = false,
+  use_odometry = true,     -- wheel odometry keeps the pose on L1 where the upright lidar sees little (sim: 6.4 m -> 0.2 m)
   use_nav_sat = false,
   use_landmarks = false,
   num_laser_scans = 0,
@@ -70,6 +70,15 @@ TRAJECTORY_BUILDER_3D.motion_filter.max_distance_meters = 0.1
 TRAJECTORY_BUILDER_3D.motion_filter.max_angle_radians = math.rad(5)
 TRAJECTORY_BUILDER_3D.motion_filter.max_time_seconds = 5.0
 
+-- RAM advice (found in the Gazebo sim, see docs/localization_howto.md 6.2, not tested on the robot):
+--  * The global search (global_sampling_ratio default 0.003 after global_constraint_search_after_n_seconds)
+--    matches a whole frozen submap and allocated 4 GB in one block in the sim. With a known start pose
+--    set POSE_GRAPH.global_sampling_ratio = 0 (and a large search time) unless re-localization is needed.
+--  * Submap grids with cells far from the submap origin (diverged mapping) grow the loaded map to GBs.
+--    Check the map with docs/localization_howto.md 6.2 before use. The Orange Pi 5 Pro RAM size is unknown,
+--    measure RSS of cartographer_node with the real map (sim: 130 MB with a clean map, 650 MB with junk).
+--  * Few lidar points (upright fan): use_odometry = true with the wheel odometry (or the EKF, params/ekf.yaml),
+--    scan matcher translation_weight 10 and rotation_weight 400 (the sim values) keep the pose on L1.
 -- Pure localization: keep only the newest local submaps of this trajectory (bounds backend work).
 TRAJECTORY_BUILDER.pure_localization_trimmer = { max_submaps_to_keep = 3 }
 
@@ -88,7 +97,8 @@ POSE_GRAPH.constraint_builder.loop_closure_translation_weight = 1.1e3
 POSE_GRAPH.constraint_builder.fast_correlative_scan_matcher_3d.linear_xy_search_window = 2.5
 POSE_GRAPH.constraint_builder.fast_correlative_scan_matcher_3d.angular_search_window = math.rad(10.)
 POSE_GRAPH.constraint_builder.ceres_scan_matcher_3d.ceres_solver_options.max_num_iterations = 50
-POSE_GRAPH.global_constraint_search_after_n_seconds = 20
+POSE_GRAPH.global_constraint_search_after_n_seconds = 1e9   -- global search off, it took 4 GB in one call in the sim
+POSE_GRAPH.global_sampling_ratio = 0.                       -- lost pose: press retry to send the zone pose again
 POSE_GRAPH.log_residual_histograms = false
 POSE_GRAPH.constraint_builder.log_matches = false
 

@@ -8,16 +8,18 @@
 	  sparse sim field, the robot then gets lost, see br_gz/README.md)
 	The trajectory starts at the blue start_B pose, so the map is in the field frame
 	At the end the script calls /finish_trajectory and /write_state, the
-	map is pbstream (default ~/br_stack/maps/abu2027_sim_3d.pbstream)
+	map is pbstream (default ~/br_stack/maps/abu2027_sim_3d_U.pbstream)
 	auto_route false: only the sim and cartographer, send paths and finish by hand
 	Needs about 2000 MB of free RAM -->
 <launch>
 	<arg name="gui" default="false"/>
 	<arg name="rviz" default="false"/>
 	<arg name="software_render" default="true"/>
-	<arg name="pbstream" default="$(env HOME)/br_stack/maps/abu2027_sim_3d.pbstream"/>
+	<arg name="pbstream" default="$(env HOME)/br_stack/maps/abu2027_sim_3d_U.pbstream"/>
 	<arg name="auto_route" default="true"/>
 	<arg name="configuration_basename" default="br_map_3d_sim.lua"/>
+	<!-- lidar pitch on base_link in rad, 0 = upright (real robot), + = nose down -->
+	<arg name="lidar_tilt" default="0.0"/>
 
 	<!-- Zone 1 is start_B of the blue team, the Lua starts the trajectory there -->
 	<include file="$(find-pkg-share br_gz)/launch/br_drive_gz.launch.xml">
@@ -26,6 +28,7 @@
 		<arg name="gui" value="$(var gui)"/>
 		<arg name="rviz" value="$(var rviz)"/>
 		<arg name="lidar_mode" value="3d"/>
+		<arg name="lidar_tilt" value="$(var lidar_tilt)"/>
 		<arg name="autonomy" value="false"/>
 		<arg name="pose_source" value="truth"/>
 		<arg name="software_render" value="$(var software_render)"/>

@@ -15,6 +15,7 @@
 #include <tf2_ros/buffer.h>
 #include <tf2_ros/transform_listener.h>
 #include <geometry_msgs/msg/transform_stamped.hpp>
+#include <tf2_msgs/msg/tf_message.hpp>
 
 class br_rbc_gz_pose_check : public rclcpp::Node{
 
@@ -61,10 +62,32 @@ class br_rbc_gz_pose_check : public rclcpp::Node{
 		declare_parameter("skip_s", 0.0);
 		get_parameter("skip_s", f64Skip);
 
+		// Observer mode: the estimate is on its own TF topic (/tf_carto) with
+		// the static TF, the truth stays on /tf (the robot drives on the truth)
+		declare_parameter("est_tf_topic", "");
+		get_parameter("est_tf_topic", sEstTopic);
+		if(!sEstTopic.empty()){
+			pEstBuffer = std::make_unique<tf2_ros::Buffer>(this->get_clock());
+			subEst = create_subscription<tf2_msgs::msg::TFMessage>(
+				sEstTopic, rclcpp::QoS(100),
+				[this](const tf2_msgs::msg::TFMessage::SharedPtr m){
+					for(const auto& t : m->transforms)
+						pEstBuffer->setTransform(t, "est", false);
+				}
+			);
+			subEstStatic = create_subscription<tf2_msgs::msg::TFMessage>(
+				"/tf_static", rclcpp::QoS(100).transient_local(),
+				[this](const tf2_msgs::msg::TFMessage::SharedPtr m){
+					for(const auto& t : m->transforms)
+						pEstBuffer->setTransform(t, "est_static", true);
+				}
+			);
+		}
+
 		if(!sCsv.empty()){
 			fCsv = std::fopen(sCsv.c_str(), "w");
 			if(fCsv)
-				std::fprintf(fCsv, "t,tx,ty,tz,tyaw,ex,ey,ez,eyaw,err_xy,err_yaw,truth_tier,est_tier\n");
+				std::fprintf(fCsv, "t,tx,ty,tz,tyaw,ex,ey,ez,eyaw,err_xy,err_yaw,truth_tier,est_tier,age\n");
 		}
 
 		timer = this->create_wall_timer(
@@ -113,7 +136,11 @@ class br_rbc_gz_pose_check : public rclcpp::Node{
 	double f64Rate = 10.0;
 	double f64Skip = 0.0;
 	std::string sCsv;
+	std::string sEstTopic;
 	FILE* fCsv = nullptr;
+	std::unique_ptr<tf2_ros::Buffer> pEstBuffer;
+	rclcpp::Subscription<tf2_msgs::msg::TFMessage>::SharedPtr subEst;
+	rclcpp::Subscription<tf2_msgs::msg::TFMessage>::SharedPtr subEstStatic;
 
 	tf2_ros::Buffer tfBuffer;
 	tf2_ros::TransformListener tfListener;
@@ -162,7 +189,7 @@ class br_rbc_gz_pose_check : public rclcpp::Node{
 	void check_tick(){
 		geometry_msgs::msg::TransformStamped est, truth;
 		try{
-			est = tfBuffer.lookupTransform(sMap, sBase, tf2::TimePointZero);
+			est = pEstBuffer ? pEstBuffer->lookupTransform(sMap, sBase, tf2::TimePointZero) : tfBuffer.lookupTransform(sMap, sBase, tf2::TimePointZero);
 			// Truth at the stamp of the estimate (the latest common time of the chain)
 			truth = tfBuffer.lookupTransform(sOdom, sBase, est.header.stamp);
 		}catch(const tf2::TransformException&){
@@ -201,11 +228,11 @@ class br_rbc_gz_pose_check : public rclcpp::Node{
 
 		if(fCsv){
 			std::fprintf(
-				fCsv, "%.3f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%d,%d\n",
+				fCsv, "%.3f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%d,%d,%.3f\n",
 				t,
 				truth.transform.translation.x, truth.transform.translation.y, truth.transform.translation.z, yawT,
 				est.transform.translation.x, est.transform.translation.y, est.transform.translation.z, yawE,
-				errXy, errYaw, tierT, tierE
+				errXy, errYaw, tierT, tierE, (this->now() - tEst).seconds()
 			);
 			std::fflush(fCsv);
 		}

@@ -39,7 +39,8 @@ MAP_BUILDER.use_trajectory_builder_3d = true
 MAP_BUILDER.num_background_threads = 2
 
 TRAJECTORY_BUILDER_3D.num_accumulated_range_data = 1
-TRAJECTORY_BUILDER_3D.submaps.num_range_data = 30
+-- 5 Hz scans (WLR-722Z, 9600 points): 15 scans are about 3 s of a submap
+TRAJECTORY_BUILDER_3D.submaps.num_range_data = 15
 TRAJECTORY_BUILDER_3D.submaps.low_resolution = 0.2
 TRAJECTORY_BUILDER_3D.min_range = 0.3
 TRAJECTORY_BUILDER_3D.max_range = 30.0

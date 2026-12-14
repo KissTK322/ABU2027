@@ -3,6 +3,7 @@
 // Robot Club KMITL (RB27) BR team
 
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -41,6 +42,23 @@ class br_rbc_gz_cloud_filter : public rclcpp::Node{
 		declare_parameter("floor_keep", 1);
 		get_parameter("floor_keep", iFloorKeep);
 
+		// Pitch of the lidar on base_link (rad, nose down positive), the floor
+		// and min_z tests use the height in the base_link frame, not the tilted lidar frame
+		declare_parameter("tilt", 0.0);
+		get_parameter("tilt", f64Tilt);
+		f64Sin = std::sin(f64Tilt);
+		f64Cos = std::cos(f64Tilt);
+
+		// csv of the hits per scan: t, finite points, points
+		// beyond min_range, points kept (empty = off)
+		declare_parameter("stat_csv", "");
+		get_parameter("stat_csv", sCsv);
+		if(!sCsv.empty()){
+			fCsv = std::fopen(sCsv.c_str(), "w");
+			if(fCsv)
+				std::fprintf(fCsv, "t,hits,hits_in_range,kept\n");
+		}
+
 		pub = create_publisher<sensor_msgs::msg::PointCloud2>("/cloud", rclcpp::SensorDataQoS());
 		sub = create_subscription<sensor_msgs::msg::PointCloud2>(
 			"/cloud_raw", rclcpp::SensorDataQoS(),
@@ -50,11 +68,21 @@ class br_rbc_gz_cloud_filter : public rclcpp::Node{
 		RCLCPP_INFO(this->get_logger(), "BR gz cloud filter started! /cloud_raw -> /cloud");
 	}
 
+	~br_rbc_gz_cloud_filter(){
+		if(fCsv)
+			std::fclose(fCsv);
+	}
+
 	private:
 
+	std::string sCsv;
+	FILE* fCsv = nullptr;
 	double f64Min = 0.3;
 	double f64Max = 29.5;
 	double f64MinZ = -1000.0;
+	double f64Tilt = 0.0;
+	double f64Sin = 0.0;
+	double f64Cos = 1.0;
 	double f64FloorZ = -0.40;
 	int iFloorKeep = 1;
 	rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr pub;
@@ -85,6 +113,8 @@ class br_rbc_gz_cloud_filter : public rclcpp::Node{
 
 		const size_t n = msg->data.size() / msg->point_step;
 		int iFloor = 0;
+		int iHits = 0;
+		int iRange = 0;
 		for(size_t i = 0; i < n; i++){
 			const uint8_t* p = &msg->data[i * msg->point_step];
 			float x, y, z;
@@ -93,10 +123,14 @@ class br_rbc_gz_cloud_filter : public rclcpp::Node{
 			std::memcpy(&z, p + oz, sizeof(float));
 			if(!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z))
 				continue;
+			iHits++;
 			const double r = std::sqrt(static_cast<double>(x) * x + static_cast<double>(y) * y + static_cast<double>(z) * z);
-			if(z < f64MinZ || r < f64Min || r > f64Max)
+			// Height in the base_link frame (rotation about y by the tilt)
+			const double zb = -x * f64Sin + z * f64Cos;
+			if(zb < f64MinZ || r < f64Min || r > f64Max)
 				continue;
-			if(z < f64FloorZ && (iFloor++ % iFloorKeep) != 0)
+			iRange++;
+			if(zb < f64FloorZ && (iFloor++ % iFloorKeep) != 0)
 				continue;
 			out.data.insert(out.data.end(), p, p + msg->point_step);
 		}
@@ -104,6 +138,10 @@ class br_rbc_gz_cloud_filter : public rclcpp::Node{
 		out.width = static_cast<uint32_t>(out.data.size() / msg->point_step);
 		out.row_step = static_cast<uint32_t>(out.data.size());
 		pub->publish(out);
+		if(fCsv){
+			std::fprintf(fCsv, "%.3f,%d,%d,%u\n", rclcpp::Time(msg->header.stamp).seconds(), iHits, iRange, out.width);
+			std::fflush(fCsv);
+		}
 	}
 };
 

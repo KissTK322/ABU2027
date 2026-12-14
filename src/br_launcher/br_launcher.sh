@@ -333,32 +333,32 @@ mode_gz() {
 		if [ "$rviz" = yes ]; then rviz=true; else rviz=false; fi
 	fi
 	case "$lidar" in 2d|3d) ;; *) err "lidar_mode must be 2d or 3d."; return 1 ;; esac
-	add_part - "QT_QPA_PLATFORM=xcb ros2 launch br_gz br_gz.launch.xml lidar_mode:=$lidar gui:=$gui rviz:=$rviz"
+	add_part - "QT_QPA_PLATFORM=xcb $BASE/install/br_gz/lib/br_gz/br_mem_cap.sh ros2 launch br_gz br_gz.launch.xml lidar_mode:=$lidar gui:=$gui rviz:=$rviz"
 	start_mode gz
 }
 
 mode_match() {
-	add_part - "QT_QPA_PLATFORM=xcb ros2 launch br_gz br_match_gz.launch.xml team:=${BR_TEAM:-blue} gui:=${BR_GUI:-true} rviz:=${BR_RVIZ:-false}"
+	add_part - "QT_QPA_PLATFORM=xcb $BASE/install/br_gz/lib/br_gz/br_mem_cap.sh ros2 launch br_gz br_match_gz.launch.xml team:=${BR_TEAM:-blue} gui:=${BR_GUI:-true} rviz:=${BR_RVIZ:-false}"
 	start_mode match
 }
 
 mode_drive() {
-	add_part - "QT_QPA_PLATFORM=xcb ros2 launch br_gz br_drive_gz.launch.xml team:=${BR_TEAM:-blue} zone:=${BR_ZONE:-1} gui:=${BR_GUI:-true} rviz:=${BR_RVIZ:-false} lidar_mode:=${BR_LIDAR:-2d} t_end:=${BR_T_END:-180.0}"
+	add_part - "QT_QPA_PLATFORM=xcb $BASE/install/br_gz/lib/br_gz/br_mem_cap.sh ros2 launch br_gz br_drive_gz.launch.xml team:=${BR_TEAM:-blue} zone:=${BR_ZONE:-1} gui:=${BR_GUI:-true} rviz:=${BR_RVIZ:-false} lidar_mode:=${BR_LIDAR:-2d} t_end:=${BR_T_END:-180.0}"
 	start_mode drive
 }
 
 mode_carto_gz() {
-	local map="${BR_PBSTREAM:-$HOME/br_stack/maps/abu2027_sim_3d.pbstream}"
+	local map="${BR_PBSTREAM:-$HOME/br_stack/maps/abu2027_sim_3d_U.pbstream}"
 	if [ ! -s "$map" ]; then
 		err "No sim map at $map. Run 'Map the field (Gazebo)' first."
 		return 1
 	fi
-	add_part - "QT_QPA_PLATFORM=xcb ros2 launch br_gz br_drive_gz.launch.xml team:=${BR_TEAM:-blue} zone:=${BR_ZONE:-1} gui:=${BR_GUI:-true} rviz:=${BR_RVIZ:-false} lidar_mode:=3d pose_source:=cartographer pose_check:=true pbstream:=$map t_end:=${BR_T_END:-180.0}"
+	add_part - "QT_QPA_PLATFORM=xcb $BASE/install/br_gz/lib/br_gz/br_mem_cap.sh ros2 launch br_gz br_drive_gz.launch.xml team:=${BR_TEAM:-blue} zone:=${BR_ZONE:-1} gui:=${BR_GUI:-true} rviz:=${BR_RVIZ:-false} lidar_mode:=3d pose_source:=cartographer pose_check:=true pbstream:=$map t_end:=${BR_T_END:-180.0}"
 	start_mode carto_gz
 }
 
 mode_map_gz() {
-	add_part - "QT_QPA_PLATFORM=xcb ros2 launch br_gz br_map_gz.launch.xml gui:=${BR_GUI:-false} rviz:=${BR_RVIZ:-false} pbstream:=${BR_PBSTREAM:-$HOME/br_stack/maps/abu2027_sim_3d.pbstream}"
+	add_part - "QT_QPA_PLATFORM=xcb $BASE/install/br_gz/lib/br_gz/br_mem_cap.sh ros2 launch br_gz br_map_gz.launch.xml gui:=${BR_GUI:-false} rviz:=${BR_RVIZ:-false} pbstream:=${BR_PBSTREAM:-$HOME/br_stack/maps/abu2027_sim_3d_U.pbstream}"
 	start_mode map_gz
 }
 

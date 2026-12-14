@@ -137,7 +137,7 @@ for i in $(seq 1 120); do
 done
 
 echo "Starting br_drive_gz (no autonomy), log in $LOG"
-setsid ros2 launch br_gz br_drive_gz.launch.xml gui:=false autonomy:=false ${TRACKER_PARAMS:+tracker_params:=$TRACKER_PARAMS} > "$LOG/launch.log" 2>&1 &
+setsid ros2 launch br_gz br_drive_gz.launch.xml gui:=false autonomy:=false ${TRACKER_PARAMS:+tracker_params:=$TRACKER_PARAMS} ${DRIVE_MODEL:+drive_model:=$DRIVE_MODEL} > "$LOG/launch.log" 2>&1 &
 PGID=$!
 
 # The robot is spawned a few seconds after the world is up

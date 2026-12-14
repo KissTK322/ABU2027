@@ -9,6 +9,9 @@
 		robot), this height is above the floor -->
 	<xacro:arg name="base_link_height" default="0.5"/>
 	<xacro:arg name="lidar_mode" default="2d"/>
+	<!-- lidar_tilt: pitch of the lidar on base_link in rad, 0 = upright
+		(real robot), positive = nose down -->
+	<xacro:arg name="lidar_tilt" default="0.0"/>
 	<!-- viewer true: no collision, no velocity control, no odometry,
 		no sensors (match_gz mode moves the model by set_pose) -->
 	<xacro:arg name="viewer" default="false"/>
@@ -96,7 +99,7 @@
 	<joint name="lidar_joint" type="fixed">
 		<parent link="base_link"/>
 		<child link="lidar_link"/>
-		<origin xyz="0 0 0" rpy="0 0 0"/>
+		<origin xyz="0 0 0" rpy="0 $(arg lidar_tilt) 0"/>
 	</joint>
 
 	<link name="imu_link">
@@ -215,25 +218,26 @@
 		</gazebo>
 	</xacro:if>
 	<xacro:if value="${'$(arg lidar_mode)' == '3d'}">
-		<!-- WLR-722Z like: 16 beams, -15 .. +15 deg, 10
-			Hz, fewer horizontal samples than the real one -->
+		<!-- WLR-722Z like: 16 beams, -0.267 .. +40.244 deg (equal
+			spacing 2.70 deg, max error vs the real table 0.11 deg),
+			600 samples at 5 Hz like the real one (9600 points) -->
 		<gazebo reference="lidar_link">
 			<sensor name="lidar" type="gpu_lidar">
 				<always_on>true</always_on>
-				<update_rate>10</update_rate>
+				<update_rate>5</update_rate>
 				<topic>/br/scan</topic>
 				<gz_frame_id>lidar_link</gz_frame_id>
 				<lidar>
 					<scan>
 						<horizontal>
-							<samples>360</samples>
+							<samples>600</samples>
 							<min_angle>-3.14159</min_angle>
 							<max_angle>3.14159</max_angle>
 						</horizontal>
 						<vertical>
 							<samples>16</samples>
-							<min_angle>-0.261799</min_angle>
-							<max_angle>0.261799</max_angle>
+							<min_angle>-0.004660</min_angle>
+							<max_angle>0.702390</max_angle>
 						</vertical>
 					</scan>
 					<range>

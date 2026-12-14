@@ -5,12 +5,20 @@
 # at the blue start_B pose through /start_trajectory,
 # the E12 tracker drives the robot on the Cartographer pose
 # for 20 s, then the pose is compared with the gz truth
-# checks: mean error of the last 2 s < 0.15 m, no tier decided wrong
-# usage: localize_test.sh [max_err]   (default 0.15 m), BR_SIM_MAP overrides the map file
+# checks: mean error of the last 2 s < 0.15 m, max error < 0.5 m, z error < 0.3 m
+# (no tier decided wrong), the robot drove
+# Only the ground is tested (lidar upright, default map U, 20 s along the south wall).
+# Not tested: the ramp and L1 (they work with the wheel odometry, but the lap takes
+# about 4 minutes and the pose is 0.2 to 0.3 m off the truth there, see
+# docs/localization_howto.md, section Simulation), the tilted lidar (not continued)
+# Wheel odometry (drive_model mecanum_a, /odom_wheel) is part of the localization
+# usage: localize_test.sh [max_err]   (default 0.15 m), BR_SIM_MAP overrides the map file, BR_LIDAR_TILT the lidar tilt in rad (default 0, map U)
 # exit 77 (skipped) when the map file is not there
+# The sim and cartographer_node run under br_mem_cap.sh (2800M), one gz run at a time
 MAX_ERR=${1:-0.15}
-MAP=${BR_SIM_MAP:-$HOME/br_stack/maps/abu2027_sim_3d.pbstream}
+MAP=${BR_SIM_MAP:-$HOME/br_stack/maps/abu2027_sim_3d_U.pbstream}
 export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-78}
+export GZ_PARTITION=${GZ_PARTITION:-br_gz_localize_$$}
 export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
 LOG=$(mktemp -d /tmp/br_gz_localize_XXXXXX)
 FAIL=0
@@ -46,7 +54,7 @@ for i in $(seq 1 120); do
 done
 
 echo "Starting the sim with Cartographer localization, log in $LOG"
-setsid ros2 launch br_gz br_drive_gz.launch.xml gui:=false rviz:=false autonomy:=false lidar_mode:=3d pose_source:=cartographer pbstream:="$MAP" pose_check:=true pose_check_csv:="$LOG/pose.csv" > "$LOG/launch.log" 2>&1 &
+setsid "$(ros2 pkg prefix br_gz)/lib/br_gz/br_mem_cap.sh" 2800M ros2 launch br_gz br_drive_gz.launch.xml gui:=false rviz:=false autonomy:=false lidar_mode:=3d lidar_tilt:="${BR_LIDAR_TILT:-0.0}" pose_source:=cartographer pbstream:="$MAP" pose_check:=true pose_check_csv:="$LOG/pose.csv" > "$LOG/launch.log" 2>&1 &
 PGID=$!
 
 # Wait for the lidar and the Cartographer services
@@ -84,6 +92,12 @@ MOVED=$(awk -F, 'NR > 1 {d = sqrt(($2 - 5.15)^2 + ($3 + 5.15)^2); if(d > m) m = 
 echo "pose error over the last 2 s: mean $MEAN m, max $MAXE m, $N samples; the robot moved $MOVED m from the start"
 if [ "${N:-0}" -ge 10 ]; then ok "pose samples at 20 s ($N)"; else bad "no pose samples at 20 s"; fi
 if awk -v m="$MEAN" -v l="$MAX_ERR" -v n="${N:-0}" 'BEGIN{exit !(n > 0 && m < l)}'; then ok "mean pose error $MEAN m < $MAX_ERR m"; else bad "mean pose error $MEAN m"; fi
+# Whole run from the path start: max xy error, max z error, wrong tiers
+read -r ALLMAX ZMAX TWRONG <<< "$(awk -F, -v t0="$T0" 'NR > 1 && $1 >= t0 {if($10 > m) m = $10; z = $8 - $4; if(z < 0) z = -z; if(z > zm) zm = z; if($12 >= 0 && $12 != $13) w++} END{printf "%.4f %.4f %d", m, zm, w}' "$LOG/pose.csv")"
+echo "from the path start: max xy error $ALLMAX m, max z error $ZMAX m, wrong tier samples $TWRONG"
+if awk -v m="$ALLMAX" 'BEGIN{exit !(m < 0.5)}'; then ok "max pose error $ALLMAX m < 0.5 m"; else bad "max pose error $ALLMAX m"; fi
+if awk -v m="$ZMAX" 'BEGIN{exit !(m < 0.3)}'; then ok "max z error $ZMAX m < 0.3 m"; else bad "max z error $ZMAX m"; fi
+if [ "${TWRONG:-1}" -eq 0 ]; then ok "no wrong tier"; else bad "$TWRONG wrong tier samples"; fi
 if awk -v m="$MOVED" 'BEGIN{exit !(m > 3.0)}'; then ok "the robot drove ($MOVED m)"; else bad "the robot did not drive ($MOVED m)"; fi
 if grep -q "process has died" "$LOG/launch.log"; then bad "a process died"; fi
 

@@ -9,6 +9,8 @@
 	footprint_width = grid_params.yaml footprint_width of br_core -->
 <launch>
 	<arg name="lidar_mode" default="2d"/>
+	<!-- lidar pitch on base_link in rad, 0 = upright (real robot), + = nose down -->
+	<arg name="lidar_tilt" default="0.0"/>
 	<arg name="team" default="blue"/>
 	<arg name="zone" default="B"/>
 	<arg name="gui" default="false"/>
@@ -32,6 +34,8 @@
 		points pin the Cartographer scan matcher, keep one in cloud_floor_keep -->
 	<arg name="cloud_min_range" default="0.9"/>
 	<arg name="cloud_floor_keep" default="100"/>
+	<!-- csv of the hits per scan (t, raw hits, kept), empty = off -->
+	<arg name="cloud_stat_csv" default=""/>
 	<!-- viewer true (br_match_gz): kinematic model, no sensors,
 		no bridges, no sim time, the pose comes from br_gz_bridge -->
 	<arg name="viewer" default="false"/>
@@ -67,7 +71,7 @@
 	<!-- Robot model -->
 	<node pkg="robot_state_publisher" exec="robot_state_publisher" name="robot_state_publisher" output="screen">
 		<param name="use_sim_time" value="$(var sim_time)"/>
-		<param name="robot_description" type="str" value="$(command 'xacro $(find-pkg-share br_gz)/urdf/br.urdf.xacro lidar_mode:=$(var lidar_mode) footprint_width:=$(var footprint_width) viewer:=$(var viewer) base_link_height:=$(var base_link_height) camera_params:=$(var camera_params) camera:=$(var camera)')"/>
+		<param name="robot_description" type="str" value="$(command 'xacro $(find-pkg-share br_gz)/urdf/br.urdf.xacro lidar_mode:=$(var lidar_mode) lidar_tilt:=$(var lidar_tilt) footprint_width:=$(var footprint_width) viewer:=$(var viewer) base_link_height:=$(var base_link_height) camera_params:=$(var camera_params) camera:=$(var camera)')"/>
 	</node>
 
 	<!-- Spawn after the world is up -->
@@ -97,6 +101,8 @@
 	<node pkg="br_gz" exec="br_gz_cloud_filter" name="br_gz_cloud_filter" output="screen" if="$(eval '&quot;$(var lidar_mode)&quot; == &quot;3d&quot; and &quot;$(var viewer)&quot; != &quot;true&quot;')">
 		<param name="min_range" value="$(var cloud_min_range)"/>
 		<param name="floor_keep" value="$(var cloud_floor_keep)"/>
+		<param name="tilt" value="$(var lidar_tilt)"/>
+		<param name="stat_csv" value="$(var cloud_stat_csv)" type="str"/>
 		<param name="use_sim_time" value="$(var sim_time)"/>
 	</node>
 

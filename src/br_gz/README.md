@@ -13,7 +13,7 @@ Run :
 ```
 ros2 launch br_gz br_gz.launch.xml lidar_mode:=2d team:=blue zone:=B gui:=false rviz:=true
 ```
-Launch arguments: `lidar_mode` 2d|3d, `team` blue|red, `zone` A|B|R (start_A, start_B, L1_retry on L1), `gui` (also open the gz GUI, default false),
+Launch arguments: `lidar_mode` 2d|3d, `lidar_tilt` (rad, 0 upright, + nose down), `team` blue|red, `zone` A|B|R (start_A, start_B, L1_retry on L1), `gui` (also open the gz GUI, default false),
 `rviz`, `camera` (true, false = no camera sensor), `footprint_width` (0.70, same as `grid_params.yaml` of br_core), `base_link_height` (0.50), `software_render`
 (true), `static_map_odom` (true), `camera_params`, `world`.
 
@@ -46,7 +46,7 @@ the scan are not empty. It waits until 2000 MB of RAM are free first.
 ## Related ROS topics
 ### Published topics (bridge, `config/bridge*.yaml`)
 - `/clock` `/odom` (nav_msgs/Odometry, 50 Hz) `/tf` (odom -> base_link) `/imu` (50 Hz, made by `br_gz_imu` from the gz odometry, the gz sensor is `/imu_gz`)
-- `/scan` (2d, LaserScan 10 Hz, frame lidar_link) or `/cloud` (3d, PointCloud2 10 Hz, 16 x 360 points, frame lidar_link)
+- `/scan` (2d, LaserScan 10 Hz, frame lidar_link) or `/cloud` (3d, PointCloud2 5 Hz, 16 x 600 points, frame lidar_link)
 - `/image_raw` (640 x 360, 10 Hz) `/camera_info` (frame camera_optical_frame)
 - `/robot_description` and the static TF of the robot from robot_state_publisher
 ### Subscribed topics
@@ -66,7 +66,7 @@ gz sim server only (bridge, RViz and the test tools not counted), pidstat 1 s x 
 | mode | CPU of the gz process | RSS | real time factor |
 |---|---|---|---|
 | 2d (360 samples, 10 Hz) | 124 % of one core (8 cores) | 641 MB | 0.97 |
-| 3d (16 x 360, 10 Hz) | 137 % of one core | 640 MB | 0.97 |
+| 3d (16 x 360, 10 Hz, old fan) | 137 % of one core | 640 MB | 0.97 |
 
 Most of the CPU is the camera (software rendering): with 320 x 180 the 2d mode needs 71 %. The ros side rates seen with
 `ros2 topic hz`: scan or cloud 9.8 Hz, imu 50 Hz, odom 50 Hz.
@@ -74,7 +74,7 @@ Most of the CPU is the camera (software rendering): with 320 x 180 the 2d mode n
 ## Known limits
 - Camera: gz publishes 640 x 360 at 9.7 Hz (97 messages in 10 s), but `ros2 topic hz` (Python subscriber, 0.7 MB images)
   only sees 5 to 6 Hz. A C++ subscriber was not measured. 320 x 180 (`camera_params:=` own yaml) is seen at 10 Hz and costs half the CPU.
-- The lidar noise, intensity and the real WLR-722Z pattern (non repeating, 360 deg x 16 lines at 10 Hz is close) are not modelled.
+- The lidar intensity, the per channel horizontal offsets of the real WLR-722Z and its 16 x 600 scan timing are not modelled (see the lidar model section).
 - `br_gz_mech` (Mechanism action by creating and deleting entities with the ros_gz services) is not written, next step (GZ3).
   Static blocks are named like `earth_blue_<col>_<row>_<layer>` and `sky_r<r>c<c>`, so they can be removed by name.
 - GZ2 (Cartographer, tracker, autonomy in one launch) is not done. The static `map -> odom` is for that.
@@ -162,7 +162,7 @@ the gz ground truth. Everything runs on the sim clock (`use_sim_time`, `/clock` 
 Design: `ws/docs/design_gz_drive_carto.md`. Blue only (the sim map starts at the blue start_B pose).
 - **Map the field**: `ros2 launch br_gz br_map_gz.launch.xml` (about 8 minutes, 2000 MB RAM free). The tracker chain drives `scripts/br_map_route.sh`
   (ground lap, ramp, L1 loop, L2 climb and loop, back down), `cartographer_node` maps with `br_autonomy/lua/br_map_3d_sim.lua`, at the end
-  `/finish_trajectory` and `/write_state` write `~/br_stack/maps/abu2027_sim_3d.pbstream` (8 MB). The tracker uses the gz truth (static `map -> odom`), Cartographer
+  `/finish_trajectory` and `/write_state` write `~/br_stack/maps/abu2027_sim_3d_U.pbstream` (8 MB). The tracker uses the gz truth (static `map -> odom`), Cartographer
   publishes on `/tf_carto` and uses the gz odometry as wheel odometry, so the map is close to the truth. Without the odometry and with Cartographer in the drive loop the
   robot got lost on the ramp (est 0.3 to 1 m ahead of the truth) and the map was warped.
 - **Localize**: `br_drive_gz.launch.xml pose_source:=cartographer lidar_mode:=3d` (the web profile `carto_gz`, launcher mode `carto_gz`). `br_localize_3d_sim.lua`
@@ -183,3 +183,32 @@ Design: `ws/docs/design_gz_drive_carto.md`. Blue only (the sim map starts at the
 - CPU / RAM (30 s): `cartographer_node` 7 to 12 % of one core, RSS 96 to 137 MB; the whole mode (gz server 50 %, bridges, tracker, autonomy, Cartographer) about 1.2 cores, 1.3 GB RSS.
   The target is the Orange Pi 5 Pro, not measured there.
 - Test `gz_localize` (`test/localize_test.sh`): frozen sim map, trajectory at start_B, tracker drives on the Cartographer pose for 20 s, mean pose error of the last 2 s under 0.15 m. Skipped (77) without the map.
+
+## Lidar model (3d) and mounting
+Real sensor, from the E12 driver `wlr722z_ros2/src/wlr_ros2.cpp`: 16 channels, 600 azimuth steps per revolution (9600 points per
+scan), 5 revolutions per s (5 Hz, 48000 points/s). Vertical angles CH1 -0.267 deg ... CH16 +40.244 deg (about 2.7 deg apart),
+each channel has a small horizontal offset (-3.8 .. +1.7 deg). The driver adds an optical center compensation (0.0207 m in xy,
+0.00795 m in z) and publishes x = -r cos(az) cos(v), y = r sin(az) cos(v) in the frame `<laser_frame_id>_cloud`, so its azimuth is
+mirrored against the sim frame (lidar_link, x forward, counter clockwise).
+
+Sim (`lidar_mode:=3d`): 16 vertical samples from -0.267 to +40.244 deg with equal spacing (2.70 deg). The max error against the
+real table is 0.11 deg, 600 horizontal samples over 360 deg, 5 Hz, range 0.3 .. 30 m, noise 0.01 m.
+That is the same 9600 points per scan and 48000 points/s as the real sensor, and less than the old 16 x 360 at 10 Hz (57600
+points/s), so the CPU is not higher than before (the old fan measured 137 % of one core, table above). Not modelled: the per channel
+horizontal offsets, the optical center offset, intensity, the mirrored azimuth.
+
+`lidar_tilt` (xacro and launch arg, rad): pitch of `lidar_link` on `base_link`. 0 (default) is upright as on the real robot,
+positive tilts the nose down, e.g. `lidar_tilt:=0.35` (20 deg) to compare. `base_link_height` stays 0.50 (placeholder).
+
+Mounting question: upright, the fan looks only up (0 .. 40 deg), almost nothing hits the floor. With the robot on L1 the lidar is
+1.1 m above the ground, higher than the 1.0 m outer wall and the 0.9 m L2 top, so the upright beams see over the field walls
+(only the beams of 40 deg reach near objects, far walls are not seen at all). Tilted 20 deg nose down the fan covers -20 .. +20 deg
+and sees the walls and the floor, as the old sim fan did. Decide the real mounting with this in mind, and remake the sim map for
+the fan that is used.
+
+`br_gz_cloud_filter`: min_range 0.9 (body top) and floor thinning (floor_z -0.40 in the sensor frame, keep 1 in 100) are kept.
+Upright, no beam goes down, so the thinning does nothing. With a tilt the sensor frame is tilted too, so floor_z is only a rough
+limit there, change `cloud_floor_keep` / the node param if the floor must be thinned for a tilted mount.
+
+The localize test (`test/localize_test.sh`) is skipped (exit 77) until the map is remade with the new fan
+(`BR_SIM_MAP_REMADE=1` runs it).

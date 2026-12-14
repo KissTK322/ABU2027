@@ -5,8 +5,8 @@
 # -> tracker), the climb is the tier parameter of br_gz_terrain
 # (what the fake mechanism writes in a match). At
 # the end: finish_trajectory and write_state.
-# usage: br_map_route.sh [pbstream]   (default ~/br_stack/maps/abu2027_sim_3d.pbstream)
-OUT=${1:-$HOME/br_stack/maps/abu2027_sim_3d.pbstream}
+# usage: br_map_route.sh [pbstream]   (default ~/br_stack/maps/abu2027_sim_3d_U.pbstream)
+OUT=${1:-$HOME/br_stack/maps/abu2027_sim_3d_U.pbstream}
 LOG=$(mktemp -d /tmp/br_map_route_XXXXXX)
 PATH_TIMEOUT=${PATH_TIMEOUT:-150}
 

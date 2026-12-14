@@ -13,6 +13,7 @@ team: blue
 max_tier: L1       # L1 = play ground and L1 only (default), L2 = full game with climb and Mustika. The Launch page switch changes it for the next start
 pbstream: ~/maps/br_field.pbstream   # frozen 3D map used by the localization profile
 rviz_config: ~/br_stack/ws/src/br_stack/br_launcher/rviz/br_demo.rviz   # used by the rviz profile
+mem_cap: ~/br_stack/install/br_gz/lib/br_gz/br_mem_cap.sh 2800M   # gz + cartographer modes run under this RAM limit (VM has 6 GB)
 
 # Startable groups of nodes. {name} fields are filled from the settings above.
 # requires: started first if not running; conflicts: stopped first; required_for_ready: checked on the Ready page.
@@ -46,32 +47,32 @@ profiles:
     gazebo:
         title: Gazebo sim (2D lidar)
         description: Field, robot, lidar and camera in Gazebo, shown in RViz
-        command: ros2 launch br_gz br_gz.launch.xml lidar_mode:=2d gui:=false rviz:=true
+        command: {mem_cap} ros2 launch br_gz br_gz.launch.xml lidar_mode:=2d gui:=false rviz:=true
         conflicts: [robot, fake, gazebo3d, match_gz, drive_gz, carto_gz, map_gz]
     gazebo3d:
         title: Gazebo sim (3D lidar)
         description: Same with the 16 line lidar, heavier on CPU
-        command: ros2 launch br_gz br_gz.launch.xml lidar_mode:=3d gui:=false rviz:=true
+        command: {mem_cap} ros2 launch br_gz br_gz.launch.xml lidar_mode:=3d gui:=false rviz:=true
         conflicts: [robot, fake, gazebo, match_gz, drive_gz, carto_gz, map_gz]
     match_gz:
         title: Play match (Gazebo)
         description: The BR autonomy plays a full 3 minute match on fake hardware, Gazebo shows it (needs 1500 MB RAM free)
-        command: BR_MAX_TIER={max_tier} ros2 launch br_gz br_match_gz.launch.xml team:={team} gui:=true rviz:=false
+        command: BR_MAX_TIER={max_tier} {mem_cap} ros2 launch br_gz br_match_gz.launch.xml team:={team} gui:=true rviz:=false
         conflicts: [fake, robot, gazebo, gazebo3d, drive_gz, carto_gz, map_gz]
     drive_gz:
         title: Play match (Gazebo, real drive)
         description: The BR autonomy plays a full 3 minute match, the E12 tracker drives the Gazebo robot (ramp and tiers by terrain model, pick / place / climb stay fake, needs 1500 MB RAM free)
-        command: BR_MAX_TIER={max_tier} ros2 launch br_gz br_drive_gz.launch.xml team:={team} gui:=true rviz:=false
+        command: BR_MAX_TIER={max_tier} {mem_cap} ros2 launch br_gz br_drive_gz.launch.xml team:={team} gui:=true rviz:=false
         conflicts: [fake, robot, gazebo, gazebo3d, match_gz, carto_gz, map_gz]
     carto_gz:
         title: Play match (Gazebo + Cartographer)
-        description: Full match in Gazebo, the pose comes from Cartographer 3D on the frozen sim map (maps/abu2027_sim_3d.pbstream, make it with Map the field), needs 2000 MB RAM free
-        command: BR_MAX_TIER={max_tier} ros2 launch br_gz br_drive_gz.launch.xml team:={team} gui:=true rviz:=false lidar_mode:=3d pose_source:=cartographer pose_check:=true
+        description: Full match in Gazebo, the pose comes from Cartographer 3D on the frozen sim map (maps/abu2027_sim_3d_U.pbstream, make it with Map the field), needs 2000 MB RAM free
+        command: BR_MAX_TIER={max_tier} {mem_cap} ros2 launch br_gz br_drive_gz.launch.xml team:={team} gui:=true rviz:=false lidar_mode:=3d pose_source:=cartographer pose_check:=true
         conflicts: [fake, robot, localization, gazebo, gazebo3d, match_gz, drive_gz, map_gz]
     map_gz:
         title: Map the field (Gazebo)
-        description: The robot drives a scripted route over ground, ramp, L1 and L2 in Gazebo while Cartographer 3D maps, writes maps/abu2027_sim_3d.pbstream at the end (about 6 minutes, needs 2000 MB RAM free)
-        command: ros2 launch br_gz br_map_gz.launch.xml gui:=false
+        description: The robot drives a scripted route over ground, ramp, L1 and L2 in Gazebo while Cartographer 3D maps, writes maps/abu2027_sim_3d_U.pbstream at the end (about 6 minutes, needs 2000 MB RAM free)
+        command: {mem_cap} ros2 launch br_gz br_map_gz.launch.xml gui:=false
         conflicts: [fake, robot, localization, gazebo, gazebo3d, match_gz, drive_gz, carto_gz]
     vision:
         title: Camera / vision

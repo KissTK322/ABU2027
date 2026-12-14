@@ -8,6 +8,8 @@
 	fake_tr), br_gz_bridge only creates and removes blocks
 	pose_source truth (default): gz ground truth, map -> odom
 	static identity, odom -> base_link from the gz odometry
+	pose_source observe: the robot drives on the truth, Cartographer
+	localizes on the frozen map on /tf_carto only, pose_check compares
 	pose_source cartographer (phase C): cartographer_node localizes on
 	the frozen 3D map pbstream (lidar_mode 3d), it gives map -> odom,
 	  the autonomy starts the trajectory at the start zone pose
@@ -23,6 +25,9 @@
 	<arg name="gui" default="true"/>
 	<arg name="rviz" default="false"/>
 	<arg name="lidar_mode" default="2d"/>
+	<!-- lidar pitch on base_link in rad, 0 = upright, + = nose down -->
+	<arg name="lidar_tilt" default="0.0"/>
+	<arg name="cloud_stat_csv" default=""/>
 	<arg name="camera" default="false"/>
 	<arg name="cloud_min_range" default="0.9"/>
 	<arg name="cloud_floor_keep" default="100"/>
@@ -35,16 +40,23 @@
 		tracker, terrain), tests send paths to /br/poses -->
 	<arg name="autonomy" default="true"/>
 	<arg name="pose_source" default="truth"/>
-	<arg name="pbstream" default="$(env HOME)/br_stack/maps/abu2027_sim_3d.pbstream"/>
+	<arg name="pbstream" default="$(env HOME)/br_stack/maps/abu2027_sim_3d_U.pbstream"/>
 	<!-- br_map_gz sets static_map_odom false: Cartographer gives map -> odom -->
-	<arg name="static_map_odom" default="$(eval '&quot;true&quot; if &quot;$(var pose_source)&quot; == &quot;truth&quot; else &quot;false&quot;')"/>
+	<arg name="static_map_odom" default="$(eval '&quot;false&quot; if &quot;$(var pose_source)&quot; == &quot;cartographer&quot; else &quot;true&quot;')"/>
 	<!-- pose_check true: br_gz_pose_check logs the error of map -> base_link
 		against odom -> base_link (the gz truth), csv file when given -->
 	<!-- localize false: pose_source cartographer without the
 		localization node (br_map_gz runs its own mapping node) -->
 	<arg name="localize" default="true"/>
+	<!-- odom_source ekf: robot_localization ekf_node fuses the wheel velocities and the IMU yaw rate,
+		Cartographer takes /odom_ekf, wheel: Cartographer takes /odom_wheel directly -->
+	<arg name="odom_source" default="wheel"/>
 	<arg name="pose_check" default="false"/>
 	<arg name="pose_check_csv" default=""/>
+	<!-- drive_model ideal: cmd_vel straight to gz (ideal holonomic body)
+		mecanum_a: br_gz_mecanum limits, slip, adds odom_wheel -->
+	<arg name="drive_model" default="mecanum_a"/>
+	<arg name="mecanum_params" default="$(find-pkg-share br_gz)/config/mecanum_a.yaml"/>
 	<arg name="tracker_params" default="$(find-pkg-share br_gz)/config/irob_maneuv3r_sim_br.yaml"/>
 
 	<!-- The included launch files set their own
@@ -59,6 +71,8 @@
 	<include file="$(find-pkg-share br_gz)/launch/br_gz.launch.xml">
 		<arg name="viewer" value="false"/>
 		<arg name="lidar_mode" value="$(var lidar_mode)"/>
+		<arg name="lidar_tilt" value="$(var lidar_tilt)"/>
+		<arg name="cloud_stat_csv" value="$(var cloud_stat_csv)"/>
 		<arg name="camera" value="$(var camera)"/>
 		<arg name="cloud_min_range" value="$(var cloud_min_range)"/>
 		<arg name="cloud_floor_keep" value="$(var cloud_floor_keep)"/>
@@ -91,9 +105,11 @@
 
 	<!-- Cartographer 3D localization on the frozen sim map, the autonomy
 		starts the trajectory (docs/localization_howto.md, Simulation) -->
-	<include if="$(eval '&quot;$(var pose_source)&quot; == &quot;cartographer&quot; and &quot;$(var localize)&quot; == &quot;true&quot;')" file="$(find-pkg-share br_autonomy)/launch/br_localization.launch.xml">
+	<include if="$(eval '&quot;$(var pose_source)&quot; in (&quot;cartographer&quot;, &quot;observe&quot;) and &quot;$(var localize)&quot; == &quot;true&quot;')" file="$(find-pkg-share br_autonomy)/launch/br_localization.launch.xml">
 		<arg name="pbstream" value="$(var pbstream)"/>
-		<arg name="configuration_basename" value="br_localize_3d_sim.lua"/>
+		<arg name="configuration_basename" value="$(eval '&quot;br_localize_3d_sim_obs.lua&quot; if &quot;$(var pose_source)&quot; == &quot;observe&quot; else &quot;br_localize_3d_sim.lua&quot;')"/>
+		<arg name="tf_topic" value="$(eval '&quot;/tf_carto&quot; if &quot;$(var pose_source)&quot; == &quot;observe&quot; else &quot;/tf&quot;')"/>
+		<arg name="odom_topic" value="$(eval '&quot;/odom&quot; if &quot;$(var drive_model)&quot; == &quot;ideal&quot; else (&quot;/odom_ekf&quot; if &quot;$(var odom_source)&quot; == &quot;ekf&quot; else &quot;/odom_wheel&quot;)')"/>
 		<arg name="use_sim_time" value="true"/>
 	</include>
 
@@ -101,13 +117,20 @@
 		above the floor, yaw pi/2): the field frame map sits there on cmap
 		Cartographer gives cmap -> odom, so map -> cmap -> odom
 		-> base_link. Blue only, the map is not mirrored for red -->
-	<node if="$(eval '&quot;$(var pose_source)&quot; == &quot;cartographer&quot;')" pkg="tf2_ros" exec="static_transform_publisher" name="map_to_cmap"
+	<node if="$(eval '&quot;$(var pose_source)&quot; in (&quot;cartographer&quot;, &quot;observe&quot;)')" pkg="tf2_ros" exec="static_transform_publisher" name="map_to_cmap"
 		args="--x 5.15 --y -5.15 --z 0.5 --yaw 1.5708 --frame-id map --child-frame-id cmap">
 		<param name="use_sim_time" value="true"/>
 	</node>
 
+	<node if="$(eval '&quot;$(var odom_source)&quot; == &quot;ekf&quot; and &quot;$(var pose_source)&quot; in (&quot;cartographer&quot;, &quot;observe&quot;)')" pkg="robot_localization" exec="ekf_node" name="ekf_filter_node" output="screen">
+		<param from="$(find-pkg-share br_gz)/config/ekf_sim.yaml"/>
+		<param name="use_sim_time" value="true"/>
+		<remap from="odometry/filtered" to="/odom_ekf"/>
+	</node>
+
 	<node if="$(var pose_check)" pkg="br_gz" exec="br_gz_pose_check" name="br_gz_pose_check" output="screen">
 		<param name="csv_file" value="$(var pose_check_csv)" type="str"/>
+		<param name="est_tf_topic" value="$(eval '&quot;/tf_carto&quot; if &quot;$(var pose_source)&quot; == &quot;observe&quot; else &quot;&quot;')" type="str"/>
 		<param name="base_link_height" value="0.5"/>
 		<param name="use_sim_time" value="true"/>
 	</node>
@@ -119,7 +142,16 @@
 		<node pkg="irob_maneuv3r" exec="iRob_maneuv3r_tracker" name="iRob_maneuv3r_tracker" output="screen">
 			<param from="$(var tracker_params)"/>
 			<param name="use_sim_time" value="true"/>
-			<remap from="cmd_vel" to="/cmd_vel"/>
+			<remap from="cmd_vel" to="$(eval '&quot;/cmd_vel&quot; if &quot;$(var drive_model)&quot; == &quot;ideal&quot; else &quot;/cmd_vel_tracker&quot;')"/>
+		</node>
+
+		<node unless="$(eval '&quot;$(var drive_model)&quot; == &quot;ideal&quot;')" pkg="br_gz" exec="br_gz_mecanum" name="br_gz_mecanum" output="screen">
+			<param from="$(var mecanum_params)"/>
+			<param name="use_sim_time" value="true"/>
+			<remap from="cmd_vel_in" to="/cmd_vel_tracker"/>
+			<remap from="cmd_vel_out" to="/cmd_vel"/>
+			<remap from="odom" to="/odom"/>
+			<remap from="odom_wheel" to="/odom_wheel"/>
 		</node>
 
 		<!-- Without the autonomy nobody else makes the
