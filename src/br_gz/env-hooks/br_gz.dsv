@@ -1,1 +1,2 @@
 prepend-non-duplicate;GZ_SIM_RESOURCE_PATH;share/br_gz/models
+prepend-non-duplicate;GZ_SIM_RESOURCE_PATH;share

@@ -11,11 +11,27 @@ nice: 10               # the server lowers its own priority, the robot nodes com
 match_mode: false      # true = the later Match page refuses test commands
 team: blue
 max_tier: L1       # L1 = play ground and L1 only (default), L2 = full game with climb and Mustika. The Launch page switch changes it for the next start
+video_port: 8081       # web_video_server (Camera stream mode) MJPEG port, the Match page camera box reads it
 pbstream: ~/maps/br_field.pbstream   # frozen 3D map used by the localization profile
 rviz_config: ~/br_stack/ws/src/br_stack/br_launcher/rviz/br_demo.rviz   # used by the rviz profile
 mem_cap: ~/br_stack/install/br_gz/lib/br_gz/br_mem_cap.sh 2800M   # gz + cartographer modes run under this RAM limit (VM has 6 GB)
+# Gazebo environment of the sim profiles marked sim_env (the Launch page changes it for the next start):
+# sim_env field = the ABU 2027 field only, diamond_hall = the field inside the Diamond Hall (ceiling 7 m) at sim_field_pos,
+# diamond_hall_noceil = the same hall without ceiling and truss.
+# The map follows from the pair: field -> sim_map_field, diamond_hall -> sim_map_hall, diamond_hall_noceil -> sim_map_hall_noceil, with {field_pos} filled in.
+# A profile with needs_map does not start when that map file is missing.
+sim_env: field
+sim_field_pos: centre
+sim_field_positions: [centre, near_stage, near_wall, corner]
+sim_maps_dir: ~/br_stack/maps
+sim_map_field: abu2027_sim_3d_U2.pbstream
+sim_map_hall: abu2027_sim_3d_hall_{field_pos}.pbstream
+sim_map_hall_noceil: abu2027_sim_3d_hall_noceil_{field_pos}.pbstream
 
 # Startable groups of nodes. {name} fields are filled from the settings above.
+# A command that starts with { must be quoted, or YAML reads it as a map and the server does not start.
+# sim: true = a Gazebo mode, the page ignores the Space STOP key while it runs.
+# sim_env: true = takes the Gazebo environment (see sim_env above): {sim_env_args} and {sim_pbstream} in the command. needs_map: true = refuses to start when that map is missing.
 # requires: started first if not running; conflicts: stopped first; required_for_ready: checked on the Ready page.
 profiles:
     robot:
@@ -44,35 +60,55 @@ profiles:
         title: RViz view
         description: Opens RViz with the robot, path and grid (window on this computer)
         command: exec rviz2 -d {rviz_config}
+    camera_view:
+        title: Camera view
+        description: Shows the robot camera image /image_raw (window on this computer, start a Gazebo mode or the camera first)
+        command: exec ros2 run rqt_image_view rqt_image_view /image_raw
+    video:
+        title: Camera stream
+        description: web_video_server MJPEG on port 8081 for the Match page camera box (needs ros-jazzy-web-video-server)
+        command: exec ros2 run web_video_server web_video_server --ros-args -p port:={video_port}
     gazebo:
-        title: Gazebo sim (2D lidar)
-        description: Field, robot, lidar and camera in Gazebo, shown in RViz
-        command: {mem_cap} ros2 launch br_gz br_gz.launch.xml lidar_mode:=2d gui:=false rviz:=true
+        title: Gazebo + RViz (2D lidar)
+        description: Gazebo shows the full field or Diamond Hall (walls and ceiling); RViz shows the robot and 2D scan. Select Diamond Hall above to see the room.
+        command: '{mem_cap} ros2 launch br_gz br_gz.launch.xml lidar_mode:=2d gui:=true rviz:=true {sim_env_args}'
+        sim: true
+        sim_env: true
         conflicts: [robot, fake, gazebo3d, match_gz, drive_gz, carto_gz, map_gz]
     gazebo3d:
-        title: Gazebo sim (3D lidar)
-        description: Same with the 16 line lidar, heavier on CPU
-        command: {mem_cap} ros2 launch br_gz br_gz.launch.xml lidar_mode:=3d gui:=false rviz:=true
+        title: Gazebo + RViz (3D lidar)
+        description: Gazebo shows the full field or Diamond Hall (walls and ceiling); RViz shows the robot and 16-line point cloud. Select Diamond Hall above to see the room.
+        command: '{mem_cap} ros2 launch br_gz br_gz.launch.xml lidar_mode:=3d gui:=true rviz:=true {sim_env_args}'
+        sim: true
+        sim_env: true
         conflicts: [robot, fake, gazebo, match_gz, drive_gz, carto_gz, map_gz]
     match_gz:
         title: Play match (Gazebo)
         description: The BR autonomy plays a full 3 minute match on fake hardware, Gazebo shows it (needs 1500 MB RAM free)
-        command: BR_MAX_TIER={max_tier} {mem_cap} ros2 launch br_gz br_match_gz.launch.xml team:={team} gui:=true rviz:=false
+        command: BR_MAX_TIER={max_tier} {mem_cap} ros2 launch br_gz br_match_gz.launch.xml team:={team} gui:=true rviz:=true
+        sim: true
         conflicts: [fake, robot, gazebo, gazebo3d, drive_gz, carto_gz, map_gz]
     drive_gz:
         title: Play match (Gazebo, real drive)
         description: The BR autonomy plays a full 3 minute match, the E12 tracker drives the Gazebo robot (ramp and tiers by terrain model, pick / place / climb stay fake, needs 1500 MB RAM free)
-        command: BR_MAX_TIER={max_tier} {mem_cap} ros2 launch br_gz br_drive_gz.launch.xml team:={team} gui:=true rviz:=false
+        command: BR_MAX_TIER={max_tier} {mem_cap} ros2 launch br_gz br_drive_gz.launch.xml team:={team} gui:=true camera:=true rviz:=true {sim_env_args}
+        sim: true
+        sim_env: true
         conflicts: [fake, robot, gazebo, gazebo3d, match_gz, carto_gz, map_gz]
     carto_gz:
         title: Play match (Gazebo + Cartographer)
-        description: Full match in Gazebo, the pose comes from Cartographer 3D on the frozen sim map (maps/abu2027_sim_3d_U.pbstream, make it with Map the field), needs 2000 MB RAM free
-        command: BR_MAX_TIER={max_tier} {mem_cap} ros2 launch br_gz br_drive_gz.launch.xml team:={team} gui:=true rviz:=false lidar_mode:=3d pose_source:=cartographer pose_check:=true
+        description: Full match in Gazebo, the pose comes from Cartographer 3D on the frozen sim map (the map of the chosen environment, make it first with Map the field), needs 2000 MB RAM free
+        command: BR_MAX_TIER={max_tier} {mem_cap} ros2 launch br_gz br_drive_gz.launch.xml team:={team} gui:=true camera:=true rviz:=false lidar_mode:=3d pose_source:=cartographer pose_check:=true {sim_env_args} pbstream:={sim_pbstream}
+        sim: true
+        sim_env: true
+        needs_map: true
         conflicts: [fake, robot, localization, gazebo, gazebo3d, match_gz, drive_gz, map_gz]
     map_gz:
         title: Map the field (Gazebo)
-        description: The robot drives a scripted route over ground, ramp, L1 and L2 in Gazebo while Cartographer 3D maps, writes maps/abu2027_sim_3d_U.pbstream at the end (about 6 minutes, needs 2000 MB RAM free)
-        command: {mem_cap} ros2 launch br_gz br_map_gz.launch.xml gui:=false
+        description: The robot drives a scripted route over ground, ramp, L1 and L2 in Gazebo while Cartographer 3D maps, writes the map of the chosen environment (maps/abu2027_sim_3d_U2.pbstream for the field, maps/abu2027_sim_3d_hall_<field_pos>.pbstream for the Diamond Hall) at the end (about 6 minutes, needs 2000 MB RAM free)
+        command: '{mem_cap} ros2 launch br_gz br_map_gz.launch.xml gui:=false {sim_env_args} pbstream:={sim_pbstream}'
+        sim: true
+        sim_env: true
         conflicts: [fake, robot, localization, gazebo, gazebo3d, match_gz, drive_gz, carto_gz]
     vision:
         title: Camera / vision

@@ -1,0 +1,77 @@
+# Diamond Hall (Zeer Rangsit event hall, about 2,200 m2) for env:=diamond_hall, read by br_gz_hall_gen.
+# ALL VALUES ARE GUESSES until we have photos and a tape measure of the real hall. Change them here,
+# the world is generated at every launch (no rebuild needed with --symlink-install).
+# Hall frame: x along the long side, y along the short side, origin at the hall centre, z up, all in m.
+# The field (ABU 2027, world origin, 11.2 x 11.2 m with its walls) is moved in the hall by field_pos: the hall
+# is shifted in the world, so the field frame, the spawn poses and the maps keep their numbers.
+hall:
+  size_x: 55.0               # long side
+  size_y: 40.0               # short side
+  ceiling: 7.0               # height of the ceiling
+  wall_thickness: 0.3
+  wall_color: [0.80, 0.80, 0.78]
+  floor_color: [0.55, 0.55, 0.58]
+  ceiling_color: [0.88, 0.88, 0.88]
+
+# Truss and light rig under the ceiling: bars along x and y in a grid, a light at every crossing
+truss:
+  height: 6.2                # z of the bar centres
+  size: 0.30                 # square section of a bar
+  spacing_x: 9.0             # distance of the bars across x (bars run along y)
+  spacing_y: 8.0             # distance of the bars across y (bars run along x)
+  margin: 3.0                # first bar from the wall
+  light_size: 0.30           # box under a crossing
+  color: [0.12, 0.12, 0.13]
+
+# Stage on the short side at -x (hall x = -size_x / 2), centred in y
+stage:
+  enable: true
+  width: 12.0                # along the wall (y)
+  depth: 6.0                 # into the hall (x)
+  height: 1.0
+  color: [0.20, 0.20, 0.24]
+
+# Building columns, OFF until the real hall is checked (column size and spacing are guesses until photos).
+# enabled true: square columns floor to ceiling on a grid of spacing m over the hall (none closer than field_clearance to the field wall),
+# plus the extra positions (hall frame x y).
+columns:
+  enabled: false
+  size: 0.8
+  spacing: 9.0
+  field_clearance: 3.0
+  color: [0.55, 0.55, 0.57]
+  positions: []              # example: [[-15.0, -10.0], [-15.0, 10.0]]
+
+# Field centre in the hall frame, chosen by the launch arg field_pos
+field_positions:
+  centre:     [0.0, 0.0]
+  near_stage: [-9.4, 0.0]    # 3 m between the stage front and the people behind the barrier
+  near_wall:  [0.0, 7.9]     # 3 m from the +y wall to the people
+  corner:     [15.4, 7.9]    # far from the stage, near the +y wall and the +x wall
+
+# Barriers round the field, a square ring (field outer wall is at 5.6 m from the field centre)
+barrier:
+  enabled: false             # the real hall has no barrier round the field (true = yellow ring, the people still stand on its ring)
+  distance: 2.0              # from the field wall to the barrier
+  field_half: 5.6
+  height: 1.1
+  thickness: 0.10
+  color: [0.85, 0.85, 0.20]
+
+# Judge tables, field frame x y (m), between the field wall and the barrier on the +y side
+judge_tables:
+  size: [1.8, 0.7, 0.75]     # length (x), depth (y), height
+  positions: [[-3.0, 6.6], [3.0, 6.6]]
+  color: [0.45, 0.30, 0.18]
+
+# Standing people, simple cylinders, still. Rows go round the barrier ring, row 1 at row_gap behind the barrier,
+# row 2 one row_pitch further. A person outside the hall or inside the stage is left out.
+people:
+  count: 20
+  rows: 2                    # 1 or 2
+  height: 1.7
+  radius: 0.22
+  row_gap: 0.8
+  row_pitch: 0.8
+  seed: 7                    # fixed shift of the spots round the ring, same hall every launch
+  color: [0.25, 0.35, 0.60]

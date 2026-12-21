@@ -19,6 +19,9 @@ struct tWebProfile{
 	bool bAutostart = false;
 	bool bHidden = false;
 	bool bRequiredForReady = false;
+	bool bSim = false;				// a Gazebo mode, the page ignores the Space STOP key while it runs
+	bool bSimEnv = false;			// takes the Gazebo environment: {sim_env_args} and {sim_pbstream} in the command
+	bool bNeedsMap = false;			// refuses to start when the map {sim_pbstream} is not there
 };
 
 struct tWebConfig{
@@ -32,11 +35,19 @@ struct tWebConfig{
 	bool bMatchMode = false;
 	std::string sTeam = "blue";
 	std::string sMaxTier = "L1";			// L1 | L2, {max_tier} in the profile commands (the Launch page changes it for the next start)
+	std::string sSimEnv = "field";			// field | diamond_hall, env of the Gazebo modes (the Launch page changes it for the next start)
+	std::string sSimFieldPos = "centre";		// field position in the hall, only used with diamond_hall
+	std::vector<std::string> vSimFieldPos = {"centre", "near_stage", "near_wall", "corner"};
+	std::string sSimMapsDir = "~/br_stack/maps";	// maps of the Gazebo modes, expanded at load
+	std::string sSimMapField = "abu2027_sim_3d_U2.pbstream";
+	std::string sSimMapHall = "abu2027_sim_3d_hall_{field_pos}.pbstream";
+	std::string sSimMapHallNoceil = "abu2027_sim_3d_hall_noceil_{field_pos}.pbstream";
 	double f64RequiresDelay = 4.0;		// s to wait after starting a required profile
 	double f64TermAfter = 5.0;			// s from SIGINT to SIGTERM
 	double f64KillAfter = 10.0;			// s from SIGINT to SIGKILL
 	int i32StatusPeriodMs = 1000;		// WebSocket status stream
 	int i32MaxWsClients = 4;
+	int i32VideoPort = 8081;			// web_video_server MJPEG port, {video_port} in the profile commands, sent to the page
 	std::string sSimDir;				// job folders of the Simulation page
 	int i32SimThreads = 2;				// --threads of br_sim
 	std::string sSimBin;				// empty = br_sim of the install

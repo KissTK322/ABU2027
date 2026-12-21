@@ -1,0 +1,36 @@
+# iRob maneuv3r tracker for the mapping run (br_map_gz), the sim file with 0.5 m/s, so the lidar scans overlap more
+# (copy of irob_maneuv3r_sim_br.yaml, frames of the BR, the tracker is not edited)
+/**:
+    ros__parameters:
+        # TF2 related parameters
+        map_frame_id: "map"
+        odom_frame_id: "odom"
+        robot_frame_id: "base_link"
+        use_odom_tf_only: false
+
+        # Walk controller parameters
+        # Walk min-max parameters
+        walk_max_accel: 1.0
+        walk_max_vel: 0.5
+        walk_min_vel: 0.1
+        brake_max_decel: 0.5
+
+        # Walk pure-pursuit parameters, a short lookahead keeps the
+        # path within 0.10 m at the corners of the cell centre paths
+        # (the sim value of R1 is 0.6, that one cuts
+        # the corners by 0.24 m on the test paths)
+        lookahead_distance: 0.15
+        lookahead_ff_points: 15
+
+        # Rotate controller parameters
+        # Rotate min-max parameters
+        rotate_max_vel: 1.1
+
+        # Rotate PID parameters
+        rotate_kp: 2.3
+        rotate_ki: 0.0001
+        rotate_kd: 0.0
+
+        # Goal checker parameter
+        walk_goal_tolerance: 0.04
+        rotate_goal_tolerance: 0.035

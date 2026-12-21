@@ -10,16 +10,20 @@ find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
+find_package(br_core REQUIRED)
+find_package(ament_index_cpp REQUIRED)
 
 set(br_traj_dependencies
 	rclcpp
 	nav_msgs
 	geometry_msgs
+	ament_index_cpp
 )
 
 # Interpolation and smoothing math (no ROS)
 add_library(br_traj_math
 	src/interpolate.cpp
+	src/grid_check.cpp
 )
 
 target_include_directories(
@@ -36,6 +40,7 @@ add_library(br_traj_node
 target_link_libraries(
 	br_traj_node
 	br_traj_math
+	br_core::br_core
 )
 
 ament_target_dependencies(
@@ -78,6 +83,9 @@ if(BUILD_TESTING)
 
 	ament_add_gtest(test_interpolate test/test_interpolate.cpp)
 	target_link_libraries(test_interpolate br_traj_math)
+
+	ament_add_gtest(test_grid_check test/test_grid_check.cpp)
+	target_link_libraries(test_grid_check br_traj_math)
 
 	ament_add_gtest(test_br_traj_node test/test_br_traj_node.cpp SKIP_LINKING_MAIN_LIBRARIES)
 	target_link_libraries(test_br_traj_node br_traj_node)

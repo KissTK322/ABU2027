@@ -1,0 +1,15 @@
+<!-- BR lidar deskew launcher -->
+<launch>
+	<arg name="br_deskew_param_dir" default="$(find-pkg-share br_deskew)/params/br_deskew.yaml"/>
+	<arg name="cloud_topic" default="cloud"/>
+	<arg name="odom_topic" default="odom"/>
+	<arg name="out_topic" default="cloud_deskew"/>
+	<arg name="use_sim_time" default="false"/>
+	<node pkg="br_deskew" exec="br_deskew" name="br_deskew" output="screen">
+		<param from="$(var br_deskew_param_dir)"/>
+		<param name="cloud_topic" value="$(var cloud_topic)"/>
+		<param name="odom_topic" value="$(var odom_topic)"/>
+		<param name="out_topic" value="$(var out_topic)"/>
+		<param name="use_sim_time" value="$(var use_sim_time)"/>
+	</node>
+</launch>

@@ -49,3 +49,22 @@
       start_service: /start_trajectory
       finish_service: /finish_trajectory
       timeout_s: 5.0
+    loc_reset:
+      # Reset of the localization at a reference point (end of the ramp, Transfer Area): when the BT has driven there,
+      # the robot stands, the lidar sees enough points and the localization is suspect or the estimate is off the
+      # expected pose, the trajectory is finished and started again at the expected pose. Every check and reset is logged.
+      # Off here (real robot, not tested there), br_drive_gz switches it on in the sim (arg loc_reset)
+      enabled: false
+      pois: [transfer]             # reference points (POI ids); the tier state must be the tier of the point
+      ref_radius_m: 0.8            # the end of the last path must be this close to the point
+      xy_m: 0.12                   # reset when the xy distance to the expected pose is above this
+      z_m: 0.12                    # or the z distance
+      yaw_rad: 0.0                 # or the yaw distance, 0 = off (the robot stops off the path yaw, a reset to it turned the estimate)
+      max_xy_m: 1.0                # farther away: lost, no blind reset
+      still_s: 1.0                 # the robot must stand this long (estimated pose moves less than still_move_m)
+      still_move_m: 0.02
+      min_points: 100              # points of the last scan, the view must be strong (the sim upright fan gives less on L1)
+      cloud_age_s: 1.0
+      arrive_wait_s: 8.0           # no good evidence this long after the arrival: skip the check
+      cooldown_s: 20.0
+      cloud_topic: /cloud

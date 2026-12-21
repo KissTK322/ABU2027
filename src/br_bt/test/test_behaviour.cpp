@@ -133,6 +133,7 @@ TEST(Endgame, At175ReleasesRetreatsThenHolds){
 	EXPECT_EQ(rig.mock->truth.br.n_carry, 0);
 	EXPECT_EQ(rig.ctx->world.br.n_carry, 0);
 	EXPECT_TRUE(rig.ctx->endgame_done);
+	EXPECT_DOUBLE_EQ(rig.ctx->world.t, rig.ctx->world.t_end);
 	// Retreated at least 0.35 m away from the tower
 	const br::Pose2 p = rig.mock->pose();
 	EXPECT_GT(std::hypot(p.x - 2.72, p.y + 2.72), std::hypot(2.55 - 2.72, -2.05 + 2.72) + 0.3);
@@ -140,6 +141,7 @@ TEST(Endgame, At175ReleasesRetreatsThenHolds){
 	const size_t n = rig.mock->log.size();
 	for(int i = 0; i < 100; ++i) EXPECT_EQ(rig.step(), BT::NodeStatus::RUNNING);
 	EXPECT_EQ(rig.mock->log.size(), n);
+	EXPECT_DOUBLE_EQ(rig.ctx->world.t, rig.ctx->world.t_end);
 	// Tower untouched.
 	EXPECT_EQ(br::findSpot(rig.mock->truth, "L1_own_S")->height, 2);
 }

@@ -2,6 +2,8 @@
 #define BR_BT_ENDGAME_HPP
 // Endgame nodes: release and retreat, hold until the buzzer
 
+#include <algorithm>
+
 #include "br_bt/nodes/common.hpp"
 
 namespace br_bt {
@@ -35,7 +37,10 @@ class HoldUntilBuzzerAction : public BrStateful {
 		brContext->log("holding until the buzzer");
 		return BT::NodeStatus::RUNNING;
 	}
-	BT::NodeStatus onRunning() override { return BT::NodeStatus::RUNNING; }
+	BT::NodeStatus onRunning() override {
+		brContext->world.t = std::min(brContext->matchTime(brBackend->now()), brContext->world.t_end);
+		return BT::NodeStatus::RUNNING;
+	}
 	void onHalted() override {}
 };
 } // namespace br_bt

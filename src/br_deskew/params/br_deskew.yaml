@@ -1,0 +1,23 @@
+br_deskew:
+    ros__parameters:
+        # topics, the E12 driver publishes "cloud"
+        cloud_topic: "cloud"
+        odom_topic: "odom"
+        out_topic: "cloud_deskew"
+        base_frame_id: "base_link"
+        # false = pass the cloud on as it is
+        enable: true
+        # false = no motion correction, only frame and stamp
+        deskew: true
+        # true = stamp is the scan end, false = stamp of the driver
+        fix_stamp: true
+        # interpolate = odometry poses, velocity = constant twist at the scan end
+        mode: "interpolate"
+        scan_period: 0.2
+        packets_per_scan: 600
+        # scan end = stamp - latency, a guess, measure on the robot
+        latency: 0.01
+        # azimuth of the first packet (rad), 1000 = learn it from full scans
+        start_azimuth: 1000.0
+        odom_window: 1.0
+        max_odom_extrapolation: 0.3

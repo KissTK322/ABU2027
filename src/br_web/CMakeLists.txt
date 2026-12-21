@@ -85,6 +85,7 @@ if(BUILD_TESTING)
 	set(br_web_test_defs
 		BR_WEB_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/fixtures"
 		BR_WEB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/web"
+		BR_WEB_CONFIG="${CMAKE_CURRENT_SOURCE_DIR}/config/web.yaml"
 	)
 
 	ament_add_gtest(test_web_auth test/test_web_auth.cpp)

@@ -3,16 +3,20 @@
 
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
+#include <set>
 #include <thread>
 
 #include <signal.h>
 #include <unistd.h>
 
 #include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
 
 // our headers
+#include "br_web/web_api.hpp"
 #include "br_web/web_config.hpp"
 #include "br_web/web_profiles.hpp"
 
@@ -204,4 +208,131 @@ TEST(WebConfigFile, ShippedWebYamlDefaultsToL1AndPassesTheTierToTheAutonomyModes
 		}
 	}
 	EXPECT_EQ(n, 5);
+}
+
+TEST(WebConfigFile, ShippedWebYamlParsesAndEveryProfileHasACommand){
+	tWebConfig c;
+	ASSERT_NO_THROW(c = web_loadConfig(BR_WEB_CONFIG));
+	EXPECT_FALSE(c.vProfiles.empty());
+	for(const auto &p : c.vProfiles){
+		EXPECT_FALSE(p.sCommand.empty()) << p.sName;
+	}
+}
+
+TEST(WebConfigFile, SimFlagIsReadFromTheShippedYaml){
+	const tWebConfig c = web_loadConfig(BR_WEB_CONFIG);
+	const std::set<std::string> sim = {"gazebo", "gazebo3d", "match_gz", "drive_gz", "carto_gz", "map_gz"};
+	int n = 0;
+	for(const auto &p : c.vProfiles){
+		EXPECT_EQ(p.bSim, sim.count(p.sName) == 1) << p.sName;
+		n += p.bSim ? 1 : 0;
+	}
+	EXPECT_EQ(n, 6);
+}
+
+TEST(WebConfigFile, SimFlagDefaultsToFalseAndIsExposedInTheConfigJson){
+	const fs::path f = fs::temp_directory_path() / ("br_web_sim_" + std::to_string(::getpid()) + ".yaml");
+	{
+		std::ofstream o(f);
+		o << "profiles:\n  a:\n    command: sleep 1\n  b:\n    command: sleep 1\n    sim: true\n";
+	}
+	const tWebConfig c = web_loadConfig(f.string());
+	fs::remove(f);
+	ASSERT_EQ(c.vProfiles.size(), 2u);
+	EXPECT_FALSE(c.vProfiles[0].bSim);
+	EXPECT_TRUE(c.vProfiles[1].bSim);
+
+	WebAuth auth(c.sPin);
+	WebProfiles profiles(c);
+	WebHealth health;
+	WebApi api(c, auth, profiles, health);
+	tWebRequest req;
+	req.sMethod = "GET";
+	req.sPath = "/api/config";
+	req.sPinHeader = c.sPin;
+	const tWebResponse res = api.web_handle(req);
+	ASSERT_EQ(res.i32Status, 200);
+	const nlohmann::json j = nlohmann::json::parse(res.sBody);
+	EXPECT_FALSE(j["profiles"][0]["sim"].get<bool>());
+	EXPECT_TRUE(j["profiles"][1]["sim"].get<bool>());
+}
+
+TEST_F(WebProfilesTest, SimEnvIsSubstitutedAndTheMapFollowsEnvAndFieldPos){
+	tWebConfig c = cfg;
+	c.sSimMapsDir = (fs::temp_directory_path() / ("br_web_maps_" + std::to_string(::getpid()))).string();
+	fs::create_directories(c.sSimMapsDir);
+	c.mSubst["sim_env"] = "field";
+	c.vProfiles = {mk("g", "echo [{sim_env_args}] [{sim_pbstream}]; sleep 30")};
+	profiles = std::make_unique<WebProfiles>(c);
+	EXPECT_EQ(profiles->web_simEnv(), "field");
+	EXPECT_EQ(profiles->web_simMapPath(), c.sSimMapsDir + "/abu2027_sim_3d_U2.pbstream");
+	EXPECT_FALSE(profiles->web_setSimEnv("moon", "centre"));
+	EXPECT_FALSE(profiles->web_setSimEnv("diamond_hall", "roof"));
+	EXPECT_EQ(profiles->web_simEnv(), "field");
+	ASSERT_TRUE(profiles->web_setSimEnv("diamond_hall", "near_wall"));
+	EXPECT_EQ(profiles->web_simMapPath(), c.sSimMapsDir + "/abu2027_sim_3d_hall_near_wall.pbstream");
+	ASSERT_TRUE(profiles->web_setSimEnv("diamond_hall_noceil", "centre"));
+	EXPECT_EQ(profiles->web_simMapPath(), c.sSimMapsDir + "/abu2027_sim_3d_hall_noceil_centre.pbstream");
+	ASSERT_TRUE(profiles->web_setSimEnv("diamond_hall", "near_wall"));
+	std::string err;
+	ASSERT_TRUE(profiles->web_start("g", err));
+	const std::string want = "[env:=diamond_hall field_pos:=near_wall] [" + c.sSimMapsDir + "/abu2027_sim_3d_hall_near_wall.pbstream]";
+	ASSERT_TRUE(waitFor([&](){ return profiles->web_tail("g", 10).find(want) != std::string::npos; })) << profiles->web_tail("g", 10);
+	fs::remove_all(c.sSimMapsDir);
+}
+
+TEST_F(WebProfilesTest, ProfileWithNeedsMapDoesNotStartWithoutTheMapFile){
+	tWebConfig c = cfg;
+	c.sSimMapsDir = (fs::temp_directory_path() / ("br_web_maps2_" + std::to_string(::getpid()))).string();
+	fs::create_directories(c.sSimMapsDir);
+	tWebProfile p = mk("m", "sleep 30");
+	p.bNeedsMap = true;
+	c.vProfiles = {p, mk("other", "sleep 30")};
+	profiles = std::make_unique<WebProfiles>(c);
+	ASSERT_TRUE(profiles->web_setSimEnv("diamond_hall", "centre"));
+	std::string err;
+	EXPECT_FALSE(profiles->web_start("m", err));
+	EXPECT_NE(err.find("Map not found"), std::string::npos);
+	EXPECT_NE(err.find("abu2027_sim_3d_hall_centre.pbstream"), std::string::npos);
+	EXPECT_EQ(state("m"), "stopped");
+	EXPECT_TRUE(profiles->web_start("other", err));
+	std::ofstream(c.sSimMapsDir + "/abu2027_sim_3d_hall_centre.pbstream") << "x";
+	EXPECT_TRUE(profiles->web_start("m", err)) << err;
+	ASSERT_TRUE(profiles->web_setSimEnv("diamond_hall_noceil", "corner"));
+	profiles->web_stop("m");
+	EXPECT_FALSE(profiles->web_start("m", err));
+	EXPECT_NE(err.find("abu2027_sim_3d_hall_noceil_corner.pbstream"), std::string::npos);
+	fs::remove_all(c.sSimMapsDir);
+}
+
+TEST(WebConfigFile, ShippedWebYamlHasTheSimEnvProfilesAndTheMapSetting){
+	const tWebConfig c = web_loadConfig(BR_WEB_CONFIG);
+	EXPECT_EQ(c.sSimEnv, "field");
+	EXPECT_EQ(c.sSimFieldPos, "centre");
+	EXPECT_EQ(c.vSimFieldPos.size(), 4u);
+	const std::set<std::string> env = {"gazebo", "gazebo3d", "drive_gz", "carto_gz", "map_gz"};
+	for(const auto &p : c.vProfiles){
+		EXPECT_EQ(p.bSimEnv, env.count(p.sName) == 1) << p.sName;
+		EXPECT_EQ(p.bNeedsMap, p.sName == "carto_gz") << p.sName;
+		if(p.bSimEnv){
+			EXPECT_NE(p.sCommand.find("{sim_env_args}"), std::string::npos) << p.sName;
+		}
+		if(p.sName == "carto_gz" || p.sName == "map_gz"){
+			EXPECT_NE(p.sCommand.find("pbstream:={sim_pbstream}"), std::string::npos) << p.sName;
+		}
+	}
+}
+
+TEST(WebConfigFile, ShippedWebYamlHasTheVideoPortAndTheCameraStreamProfile){
+	const tWebConfig c = web_loadConfig(std::string(BR_WEB_DIR) + "/../config/web.yaml");
+	EXPECT_EQ(c.i32VideoPort, 8081);
+	bool found = false;
+	for(const auto &p : c.vProfiles){
+		if(p.sName == "video"){
+			found = true;
+			EXPECT_NE(p.sCommand.find("web_video_server"), std::string::npos);
+			EXPECT_NE(p.sCommand.find("port:={video_port}"), std::string::npos);
+		}
+	}
+	EXPECT_TRUE(found);
 }

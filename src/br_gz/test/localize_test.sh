@@ -7,7 +7,7 @@
 # for 20 s, then the pose is compared with the gz truth
 # checks: mean error of the last 2 s < 0.15 m, max error < 0.5 m, z error < 0.3 m
 # (no tier decided wrong), the robot drove
-# Only the ground is tested (lidar upright, default map U, 20 s along the south wall).
+# Only the ground is tested (lidar upright, default map U2, 20 s along the south wall).
 # Not tested: the ramp and L1 (they work with the wheel odometry, but the lap takes
 # about 4 minutes and the pose is 0.2 to 0.3 m off the truth there, see
 # docs/localization_howto.md, section Simulation), the tilted lidar (not continued)
@@ -16,7 +16,7 @@
 # exit 77 (skipped) when the map file is not there
 # The sim and cartographer_node run under br_mem_cap.sh (2800M), one gz run at a time
 MAX_ERR=${1:-0.15}
-MAP=${BR_SIM_MAP:-$HOME/br_stack/maps/abu2027_sim_3d_U.pbstream}
+MAP=${BR_SIM_MAP:-$HOME/br_stack/maps/abu2027_sim_3d_U2.pbstream}
 export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-78}
 export GZ_PARTITION=${GZ_PARTITION:-br_gz_localize_$$}
 export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST

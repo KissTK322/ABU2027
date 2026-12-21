@@ -28,7 +28,20 @@
 	<!-- lidar pitch on base_link in rad, 0 = upright, + = nose down -->
 	<arg name="lidar_tilt" default="0.0"/>
 	<arg name="cloud_stat_csv" default=""/>
+	<!-- deskew true: br_deskew moves every point to the scan end with the odometry,
+		Cartographer reads /cloud_deskew. lidar_driver_like and lidar_skew make the sim lidar
+		stamp and skew like the real driver (br_gz_cloud_filter), see docs/localization_howto.md 8 -->
+	<arg name="deskew" default="false"/>
+	<arg name="lidar_driver_like" default="$(var deskew)"/>
+	<arg name="lidar_skew" default="$(var deskew)"/>
+	<arg name="lidar_delay" default="0.01"/>
 	<arg name="camera" default="false"/>
+	<arg name="body_mesh" default="true"/>
+	<!-- env field, diamond_hall or diamond_hall_noceil, field_pos centre, near_stage, near_wall, corner (br_gz.launch.xml) -->
+	<arg name="env" default="field"/>
+	<arg name="field_pos" default="centre"/>
+	<!-- hall_config empty = the yaml that belongs to env (br_gz.launch.xml) -->
+	<arg name="hall_config" default=""/>
 	<arg name="cloud_min_range" default="0.9"/>
 	<arg name="cloud_floor_keep" default="100"/>
 	<arg name="software_render" default="true"/>
@@ -40,7 +53,7 @@
 		tracker, terrain), tests send paths to /br/poses -->
 	<arg name="autonomy" default="true"/>
 	<arg name="pose_source" default="truth"/>
-	<arg name="pbstream" default="$(env HOME)/br_stack/maps/abu2027_sim_3d_U.pbstream"/>
+	<arg name="pbstream" default="$(env HOME)/br_stack/maps/$(eval '&quot;abu2027_sim_3d_U2&quot; if &quot;$(var env)&quot; not in (&quot;diamond_hall&quot;, &quot;diamond_hall_noceil&quot;) else &quot;abu2027_sim_3d_hall_$(var field_pos)&quot; if &quot;$(var env)&quot; == &quot;diamond_hall&quot; else &quot;abu2027_sim_3d_hall_noceil_$(var field_pos)&quot;').pbstream"/>
 	<!-- br_map_gz sets static_map_odom false: Cartographer gives map -> odom -->
 	<arg name="static_map_odom" default="$(eval '&quot;false&quot; if &quot;$(var pose_source)&quot; == &quot;cartographer&quot; else &quot;true&quot;')"/>
 	<!-- pose_check true: br_gz_pose_check logs the error of map -> base_link
@@ -52,6 +65,12 @@
 		Cartographer takes /odom_ekf, wheel: Cartographer takes /odom_wheel directly -->
 	<arg name="odom_source" default="wheel"/>
 	<arg name="pose_check" default="false"/>
+	<!-- loc_reset: the autonomy restarts the Cartographer trajectory at the expected pose when the BR stands
+		at the Transfer Area and the localization is suspect or off (br_autonomy params/br_autonomy.yaml, loc_reset),
+		on in the sim with pose_source cartographer, loc_reset_min_points lidar points of the scan for a good view
+		(the upright fan sees few points on L1) -->
+	<arg name="loc_reset" default="true"/>
+	<arg name="loc_reset_min_points" default="30"/>
 	<arg name="pose_check_csv" default=""/>
 	<!-- drive_model ideal: cmd_vel straight to gz (ideal holonomic body)
 		mecanum_a: br_gz_mecanum limits, slip, adds odom_wheel -->
@@ -73,7 +92,14 @@
 		<arg name="lidar_mode" value="$(var lidar_mode)"/>
 		<arg name="lidar_tilt" value="$(var lidar_tilt)"/>
 		<arg name="cloud_stat_csv" value="$(var cloud_stat_csv)"/>
+		<arg name="lidar_driver_like" value="$(var lidar_driver_like)"/>
+		<arg name="lidar_skew" value="$(var lidar_skew)"/>
+		<arg name="lidar_delay" value="$(var lidar_delay)"/>
 		<arg name="camera" value="$(var camera)"/>
+		<arg name="body_mesh" value="$(var body_mesh)"/>
+		<arg name="env" value="$(var env)"/>
+		<arg name="field_pos" value="$(var field_pos)"/>
+		<arg name="hall_config" value="$(var hall_config)"/>
 		<arg name="cloud_min_range" value="$(var cloud_min_range)"/>
 		<arg name="cloud_floor_keep" value="$(var cloud_floor_keep)"/>
 		<arg name="team" value="$(var my_team)"/>
@@ -101,6 +127,8 @@
 		<arg name="localization_dir" value="$(find-pkg-share br_autonomy)/lua"/>
 		<arg name="localization_basename" value="br_localize_3d_sim.lua"/>
 		<arg name="localization_origin" value="[5.15, -5.15, 0.5, 1.5708]"/>
+		<arg name="loc_reset" value="$(eval '&quot;$(var loc_reset)&quot; == &quot;true&quot; and &quot;$(var pose_source)&quot; == &quot;cartographer&quot;')"/>
+		<arg name="loc_reset_min_points" value="$(var loc_reset_min_points)"/>
 	</include>
 
 	<!-- Cartographer 3D localization on the frozen sim map, the autonomy
@@ -110,6 +138,7 @@
 		<arg name="configuration_basename" value="$(eval '&quot;br_localize_3d_sim_obs.lua&quot; if &quot;$(var pose_source)&quot; == &quot;observe&quot; else &quot;br_localize_3d_sim.lua&quot;')"/>
 		<arg name="tf_topic" value="$(eval '&quot;/tf_carto&quot; if &quot;$(var pose_source)&quot; == &quot;observe&quot; else &quot;/tf&quot;')"/>
 		<arg name="odom_topic" value="$(eval '&quot;/odom&quot; if &quot;$(var drive_model)&quot; == &quot;ideal&quot; else (&quot;/odom_ekf&quot; if &quot;$(var odom_source)&quot; == &quot;ekf&quot; else &quot;/odom_wheel&quot;)')"/>
+		<arg name="points_topic" value="$(eval '&quot;cloud_deskew&quot; if &quot;$(var deskew)&quot; == &quot;true&quot; else &quot;cloud&quot;')"/>
 		<arg name="use_sim_time" value="true"/>
 	</include>
 
@@ -126,6 +155,18 @@
 		<param from="$(find-pkg-share br_gz)/config/ekf_sim.yaml"/>
 		<param name="use_sim_time" value="true"/>
 		<remap from="odometry/filtered" to="/odom_ekf"/>
+	</node>
+
+	<!-- Lidar deskew, the odometry is the one Cartographer gets -->
+	<node if="$(var deskew)" pkg="br_deskew" exec="br_deskew" name="br_deskew" output="screen">
+		<param from="$(find-pkg-share br_deskew)/params/br_deskew.yaml"/>
+		<param name="cloud_topic" value="/cloud"/>
+		<param name="odom_topic" value="$(eval '&quot;/odom&quot; if &quot;$(var drive_model)&quot; == &quot;ideal&quot; else (&quot;/odom_ekf&quot; if &quot;$(var odom_source)&quot; == &quot;ekf&quot; else &quot;/odom_wheel&quot;)')"/>
+		<param name="out_topic" value="/cloud_deskew"/>
+		<param name="latency" value="$(var lidar_delay)"/>
+		<!-- first packet of br_gz_cloud_filter: azimuth pi, half a packet in (atan2(y, -x)) -->
+		<param name="start_azimuth" value="0.005236"/>
+		<param name="use_sim_time" value="true"/>
 	</node>
 
 	<node if="$(var pose_check)" pkg="br_gz" exec="br_gz_pose_check" name="br_gz_pose_check" output="screen">

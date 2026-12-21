@@ -106,7 +106,7 @@ static double linspaceAt(double a, double b, size_t count, size_t i){
 	return a + static_cast<double>(i) * ((b - a) / static_cast<double>(count - 1));
 }
 
-std::vector<Waypoint> interpolate(const std::vector<Waypoint>& wps, double ppm, bool smooth, int w_ma, int w_cc){
+std::vector<Waypoint> interpolate(const std::vector<Waypoint>& wps, double ppm, bool smooth, int w_ma, int w_cc, bool dedupe){
 	if(wps.size() < 2){
 		std::vector<Waypoint> single;
 		for(const Waypoint& wp : wps)
@@ -129,6 +129,12 @@ std::vector<Waypoint> interpolate(const std::vector<Waypoint>& wps, double ppm, 
 			p.x = linspaceAt(wps[i].x, wps[i + 1].x, count, k);
 			p.y = linspaceAt(wps[i].y, wps[i + 1].y, count, k);
 			p.yaw = linspaceAt(yaws[i], yaws[i + 1], count, k);
+			if(dedupe && !out.empty() && out.back().x == p.x && out.back().y == p.y){
+				// the last point keeps its own yaw
+				if(i + 2 == wps.size() && k + 1 == count)
+					out.back().yaw = p.yaw;
+				continue;
+			}
 			out.push_back(p);
 		}
 	}

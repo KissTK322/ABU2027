@@ -6,7 +6,7 @@ include "br_localize_3d.lua"
 options.map_frame = "cmap"
 options.tracking_frame = "imu_link"
 options.published_frame = "odom"
--- The sim IMU is 50 Hz, use all of it
+-- The sim IMU is 200 Hz like the WLR-722Z (br_gz_imu), use all of it (the real robot uses 0.5 = 100 Hz of it, br_localize_3d.lua)
 options.imu_sampling_ratio = 1.0
 -- 5 Hz scans (WLR-722Z): 30 scans are about 6 s of a submap, same as br_localize_3d.lua at 10 Hz
 TRAJECTORY_BUILDER_3D.submaps.num_range_data = 30

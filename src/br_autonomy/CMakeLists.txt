@@ -64,6 +64,7 @@ add_library(br_autonomy_core STATIC
 	src/nav_handshake.cpp
 	src/tier_grid_manager.cpp
 	src/localization_client.cpp
+	src/ref_reset.cpp
 	src/ros_backend.cpp
 )
 
@@ -91,6 +92,7 @@ ament_target_dependencies(
 	tf2_ros
 	irob_msgs
 	br_interfaces
+	sensor_msgs
 )
 
 if(cartographer_ros_msgs_FOUND)
@@ -135,6 +137,9 @@ if(BUILD_TESTING)
 
 	ament_add_gtest(test_nav_handshake test/test_nav_handshake.cpp)
 	target_link_libraries(test_nav_handshake br_autonomy_core)
+
+	ament_add_gtest(test_ref_reset test/test_ref_reset.cpp)
+	target_link_libraries(test_ref_reset br_autonomy_core)
 
 	ament_add_gtest(test_tier_grid test/test_tier_grid.cpp)
 	target_link_libraries(test_tier_grid br_autonomy_core)

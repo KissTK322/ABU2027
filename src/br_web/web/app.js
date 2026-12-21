@@ -13,6 +13,8 @@ const S = {
   ws: null,
   wsOk: false,
   openLogs: new Set(),
+  restarting: new Set(),
+  restartMsg: new Map(),
 };
 
 /* ---------- JSON API (needs PIN) ---------- */
@@ -199,8 +201,43 @@ for (const b of document.querySelectorAll('.tier-card [data-tier]')) {
   };
 }
 
+/* Gazebo environment: field only or the field in the Diamond Hall (position), used at the next start of the sim modes.
+   The map follows from the pair, a mode that needs the map shows the server message when the file is missing. */
+const ENV_NAMES = { field: 'Field only', diamond_hall: 'Diamond Hall (ceiling 7 m, map not usable yet)', diamond_hall_noceil: 'Diamond Hall (no ceiling)' };
+const POS_NAMES = { centre: 'Centre', near_stage: 'Near stage', near_wall: 'Near wall', corner: 'Corner' };
+function envSeg(box, items, names, current, onPick) {
+  box.replaceChildren(...items.map((k) => {
+    const b = el('button', 'btn' + (k === current ? ' primary' : ''), names[k] || k);
+    b.onclick = () => onPick(k);
+    return b;
+  }));
+}
+function renderEnv() {
+  const e = S.cfg && S.cfg.sim_env;
+  const used = S.cfg && S.cfg.profiles.some((p) => p.sim_env);
+  $('#env-card').hidden = !(e && used);
+  if (!e || !used) return;
+  const hall = e.env !== 'field';
+  envSeg($('#env-env'), e.envs, ENV_NAMES, e.env, (v) => setEnv({ env: v }));
+  envSeg($('#env-pos'), e.field_positions, POS_NAMES, e.field_pos, (v) => setEnv({ field_pos: v }));
+  $('#env-pos-row').hidden = !hall;
+  $('#env-note').textContent = '(applies at the next start of a Gazebo mode)';
+  const file = e.map.split('/').pop();
+  const m = $('#env-map');
+  m.textContent = e.map_exists ? `Map: ${file}` : `Map ${file} not found: Cartographer play match needs it, make it first with Map the field (Gazebo) for this environment`;
+  m.className = 'small ' + (e.map_exists ? 'muted' : 'env-missing');
+}
+async function setEnv(body) {
+  try {
+    const r = await api('config/sim_env', { method: 'POST', body });
+    S.cfg.sim_env = r;
+    renderEnv();
+  } catch (e) { /* a wrong PIN asks again */ }
+}
+
 function renderProfiles() {
   renderTier();
+  renderEnv();
   const box = $('#profile-cards');
   const visible = (S.cfg ? S.cfg.profiles : []).filter((p) => !p.hidden);
   if (box.children.length !== visible.length) {
@@ -212,12 +249,14 @@ function renderProfiles() {
       const act = el('div', 'actions');
       const bStart = el('button', 'btn primary start', 'Start');
       const bStop = el('button', 'btn danger stop', 'Stop');
+      const bRestart = el('button', 'btn restart', 'Restart');
       const bLog = el('button', 'btn log-btn', 'Log');
-      act.append(bStart, bStop, bLog);
+      act.append(bStart, bStop, bRestart, bLog);
       const pre = el('pre', 'log'); pre.hidden = true;
       d.append(head, desc, up, act, pre);
-      bStart.onclick = () => api(`profiles/${p.name}/start`, { method: 'POST' }).then(poll1).catch(() => {});
+      bStart.onclick = () => startProfile(p.name);
       bStop.onclick = () => api(`profiles/${p.name}/stop`, { method: 'POST' }).then(poll1).catch(() => {});
+      bRestart.onclick = () => restartProfile(p.name, p.title);
       bLog.onclick = () => {
         if (S.openLogs.has(p.name)) S.openLogs.delete(p.name); else S.openLogs.add(p.name);
         pre.hidden = !S.openLogs.has(p.name);
@@ -233,14 +272,58 @@ function renderProfiles() {
     b.textContent = info.state + (info.state === 'exited' && info.exit_code !== null ? ` (${info.exit_code})` : '');
     b.className = 'badge ' + (info.state === 'exited' && info.exit_code !== 0 ? 'failed' : info.state);
     const up = info.state === 'running' && info.since ? Date.now() / 1000 - info.since : 0;
-    d.querySelector('.uptime').textContent = up ? `running ${fmtUptime(up)}` : '';
+    d.querySelector('.uptime').textContent = S.restartMsg.get(p.name) || (up ? `running ${fmtUptime(up)}` : '');
     const busy = info.state === 'starting' || info.state === 'stopping';
     d.querySelector('.start').disabled = busy || info.state === 'running';
     d.querySelector('.stop').disabled = busy || info.state === 'stopped' || info.state === 'exited';
+    d.querySelector('.restart').disabled = S.restarting.has(p.name) || busy || info.state !== 'running';
   }
 }
 
 function poll1() { return api('status').then((s) => { S.status = s; S.estop = s.estop; render(); }); }
+
+// Start a mode, a refusal of the server (for example a missing map) is shown on the card
+async function startProfile(name) {
+  S.restartMsg.delete(name);
+  try {
+    await api(`profiles/${name}/start`, { method: 'POST' });
+    await poll1();
+  } catch (e) {
+    if (e.message !== 'pin') { S.restartMsg.set(name, 'Not started: ' + e.message.replace(/^http \d+: /, '')); render(); }
+  }
+}
+
+// Stop, wait until the server says stopped, then start again (a sim mode starts from a new world)
+const RESTART_TIMEOUT_MS = 30000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function restartProfile(name, title) {
+  if (S.restarting.has(name)) return;
+  S.restarting.add(name);
+  S.restartMsg.delete(name);
+  render();
+  const note = (msg) => { S.restartMsg.set(name, msg); render(); };
+  try {
+    await api(`profiles/${name}/stop`, { method: 'POST' });
+    const t0 = Date.now();
+    for (;;) {
+      await poll1();
+      const st = S.status.profiles[name].state;
+      if (st === 'stopped' || st === 'exited') break;
+      if (Date.now() - t0 > RESTART_TIMEOUT_MS) {
+        note(`Restart failed: ${title} did not stop in 30 s`);
+        return;
+      }
+      note('Restarting, waiting for stop...');
+      await sleep(500);
+    }
+    await api(`profiles/${name}/start`, { method: 'POST' });
+    S.restartMsg.delete(name);
+    await poll1();
+  } catch (e) { note('Restart failed: ' + e.message); } finally {
+    S.restarting.delete(name);
+    render();
+  }
+}
 
 async function refreshLog(name) {
   if (!S.openLogs.has(name)) return;
@@ -258,6 +341,12 @@ $('#stop-all').onclick = () => {
   if (confirm('Stop every running mode?')) api('stop_all', { method: 'POST' }).then(poll1).catch(() => {});
 };
 
+// true when a running or starting mode is a Gazebo mode (sim: true in web.yaml)
+function simRunning() {
+  const st = S.status ? S.status.profiles : {};
+  return (S.cfg ? S.cfg.profiles : []).some((p) => p.sim && st[p.name] && (st[p.name].state === 'running' || st[p.name].state === 'starting'));
+}
+
 /* ---------- web STOP (not the hardware E-STOP) ---------- */
 $('#estop').onclick = async () => {
   if (!S.estop) {
@@ -269,7 +358,8 @@ $('#estop').onclick = async () => {
   }
 };
 document.addEventListener('keydown', (e) => {
-  if (e.code === 'Space' && !S.estop && document.activeElement.tagName !== 'INPUT') {
+  // a stray Space must not freeze a Gazebo run, the STOP button still works
+  if (e.code === 'Space' && !S.estop && !simRunning() && document.activeElement.tagName !== 'INPUT') {
     e.preventDefault();
     $('#estop').click();
   }
@@ -304,6 +394,7 @@ setInterval(pollReady, 1000);
 document.querySelectorAll('.tabs button').forEach((b) => {
   b.onclick = () => {
     S.tab = b.dataset.tab;
+    if (S.tab === 'launch') api('config').then((c) => { S.cfg = c; render(); }).catch(() => {});  // the map file may have been made meanwhile
     document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('active', x === b));
     document.querySelectorAll('.page').forEach((p) => { p.hidden = p.id !== 'page-' + S.tab; });
     updateStreams();

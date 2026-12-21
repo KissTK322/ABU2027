@@ -1,6 +1,7 @@
 // BR web app launch profiles (fork + setsid, stop with SIGINT then SIGTERM then SIGKILL)
 // Robot Club KMITL (RB27) BR team
 
+#include <algorithm>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -28,7 +29,7 @@ static const char *web_stateName(eWebState s){
 }
 
 WebProfiles::WebProfiles(const tWebConfig &config, std::function<double()> clk, WebForkServer *fork)
-	: cfg(config), forkServer(fork), clock(clk), sMaxTier(config.sMaxTier){
+	: cfg(config), forkServer(fork), clock(clk), sMaxTier(config.sMaxTier), sSimEnv(config.sSimEnv), sSimFieldPos(config.sSimFieldPos){
 	if(!clock){
 		clock = [](){
 			return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -100,11 +101,55 @@ std::string WebProfiles::web_maxTier() const{
 	return sMaxTier;
 }
 
+bool WebProfiles::web_setSimEnv(const std::string &env, const std::string &fieldPos){
+	if(env != "field" && env != "diamond_hall" && env != "diamond_hall_noceil"){
+		return false;
+	}
+	if(std::find(cfg.vSimFieldPos.begin(), cfg.vSimFieldPos.end(), fieldPos) == cfg.vSimFieldPos.end()){
+		return false;
+	}
+	std::lock_guard<std::mutex> lock(mtxTier);
+	sSimEnv = env;
+	sSimFieldPos = fieldPos;
+	return true;
+}
+
+std::string WebProfiles::web_simEnv() const{
+	std::lock_guard<std::mutex> lock(mtxTier);
+	return sSimEnv;
+}
+
+std::string WebProfiles::web_simFieldPos() const{
+	std::lock_guard<std::mutex> lock(mtxTier);
+	return sSimFieldPos;
+}
+
+std::string WebProfiles::web_simMapPath() const{
+	const std::string env = web_simEnv();
+	std::string name = env == "diamond_hall" ? cfg.sSimMapHall : env == "diamond_hall_noceil" ? cfg.sSimMapHallNoceil : cfg.sSimMapField;
+	const std::string key = "{field_pos}";
+	const std::string pos = web_simFieldPos();
+	for(size_t at = name.find(key); at != std::string::npos; at = name.find(key, at + pos.size())){
+		name.replace(at, key.size(), pos);
+	}
+	return web_expandHome(cfg.sSimMapsDir) + "/" + name;
+}
+
 std::string WebProfiles::expand(const std::string &command) const{
 	std::string out = command;
+	// runtime values, set by the Launch page (the yaml value is only the first one)
+	const std::string env = web_simEnv();
+	const std::string fieldPos = web_simFieldPos();
+	const std::map<std::string, std::string> runtime = {
+		{"max_tier", web_maxTier()},
+		{"sim_env", env},
+		{"sim_field_pos", fieldPos},
+		{"sim_env_args", "env:=" + env + " field_pos:=" + fieldPos},
+		{"sim_pbstream", web_simMapPath()}
+	};
 	for(const auto &kv : cfg.mSubst){
-		if(kv.first == "max_tier"){
-			continue;			// the runtime value below
+		if(runtime.count(kv.first)){
+			continue;
 		}
 		const std::string key = "{" + kv.first + "}";
 		size_t pos = 0;
@@ -113,12 +158,12 @@ std::string WebProfiles::expand(const std::string &command) const{
 			pos += kv.second.size();
 		}
 	}
-	{
-		const std::string tier = web_maxTier();
+	for(const auto &kv : runtime){
+		const std::string key = "{" + kv.first + "}";
 		size_t pos = 0;
-		while((pos = out.find("{max_tier}", pos)) != std::string::npos){
-			out.replace(pos, 10, tier);
-			pos += tier.size();
+		while((pos = out.find(key, pos)) != std::string::npos){
+			out.replace(pos, key.size(), kv.second);
+			pos += kv.second.size();
 		}
 	}
 	return out;
@@ -250,6 +295,12 @@ bool WebProfiles::startInner(const std::string &name, std::string &err, int dept
 
 bool WebProfiles::web_start(const std::string &name, std::string &err){
 	err.clear();
+	const tWebProfile *prof = find(name);
+	if(prof && prof->bNeedsMap && !std::filesystem::exists(web_simMapPath())){
+		err = "Map not found: " + web_simMapPath() + " (env " + web_simEnv() + (web_simEnv() != "field" ? ", field position " + web_simFieldPos() : "") +
+			"). Make it first with Map the field (Gazebo) for the same environment.";
+		return false;
+	}
 	if(!startInner(name, err, 0)){
 		return false;
 	}

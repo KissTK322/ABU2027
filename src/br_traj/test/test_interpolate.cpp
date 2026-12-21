@@ -45,11 +45,11 @@ TEST(TrajMaker, NoSmoothKeepsWaypoints){
 
 TEST(TrajMaker, CountPerSegment){
 	std::vector<Waypoint> wps = {{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {1.0, 0.33, 0.0}, {1.0, 0.33, 0.0}};
-	auto out = br_traj::interpolate(wps, 20.0, false);
+	auto out = br_traj::interpolate(wps, 20.0, false, 300, 3, false);
 	// round(20) + 2, round(6.6) + 2, round(0) + 2
 	EXPECT_EQ(out.size(), 22u + 9u + 2u);
 	// python round() is half to even: 0.125 * 20 = 2.5 -> 2
-	auto half = br_traj::interpolate({{0.0, 0.0, 0.0}, {0.125, 0.0, 0.0}}, 20.0, false);
+	auto half = br_traj::interpolate({{0.0, 0.0, 0.0}, {0.125, 0.0, 0.0}}, 20.0, false, 300, 3, false);
 	EXPECT_EQ(half.size(), 4u);
 }
 
@@ -112,7 +112,7 @@ TEST(TrajSmooth, CornerIsRoundedButNotCut){
 // n + 2 points per segment (np.linspace), yaw by np.unwrap, smooth=False keeps waypoints
 TEST(TrajMaker, MatchesPatchedPythonInterpolate){
 	std::vector<Waypoint> wps = {{0.0, 0.0, 3.1}, {1.0, 0.0, -3.1}, {1.0, 0.5, 0.0}};
-	auto out = br_traj::interpolate(wps, 20.0, false);
+	auto out = br_traj::interpolate(wps, 20.0, false, 300, 3, false);
 	// python: (round(20.0) + 2) + (round(10.0) + 2)
 	ASSERT_EQ(out.size(), 22u + 12u);
 	EXPECT_EQ(out[0].x, 0.0);
@@ -126,4 +126,72 @@ TEST(TrajMaker, MatchesPatchedPythonInterpolate){
 	}
 	// linspace(0, 1, 22)[7]
 	EXPECT_NEAR(out[7].x, 7.0 / 21.0, 1e-12);
+}
+
+TEST(TrajDedupe, NoTwoNeighboursEqual){
+	std::vector<Waypoint> wps = {{0.0, 0.0, 0.0}, {1.0, 0.0, 0.5}, {1.0, 0.7, 1.0}, {-0.3, 0.9, -1.0}, {-0.3, 0.9, 2.0}};
+	auto out = br_traj::interpolate(wps, 20.0, false);
+	ASSERT_GT(out.size(), 4u);
+	for(size_t i = 1; i < out.size(); i++)
+		EXPECT_FALSE(out[i].x == out[i - 1].x && out[i].y == out[i - 1].y) << "index " << i;
+	// every waypoint once
+	for(size_t w = 0; w + 1 < wps.size(); w++){
+		int hits = 0;
+		for(const auto& p : out)
+			if(p.x == wps[w].x && p.y == wps[w].y)
+				hits++;
+		EXPECT_EQ(hits, 1) << "waypoint " << w;
+	}
+}
+
+TEST(TrajDedupe, EndPointsUnchanged){
+	std::vector<Waypoint> wps = {{0.0, 0.0, 0.3}, {1.0, 0.0, 0.5}, {1.0, 0.7, 1.0}, {2.0, 0.7, -2.0}};
+	auto on = br_traj::interpolate(wps, 20.0, false, 300, 3, true);
+	auto off = br_traj::interpolate(wps, 20.0, false, 300, 3, false);
+	EXPECT_EQ(on.front().x, off.front().x);
+	EXPECT_EQ(on.front().y, off.front().y);
+	EXPECT_EQ(on.front().yaw, off.front().yaw);
+	EXPECT_EQ(on.back().x, off.back().x);
+	EXPECT_EQ(on.back().y, off.back().y);
+	EXPECT_EQ(on.back().yaw, off.back().yaw);
+	// one point less per joint
+	EXPECT_EQ(on.size() + 2u, off.size());
+}
+
+TEST(TrajDedupe, OffKeepsDuplicates){
+	std::vector<Waypoint> wps = {{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {1.0, 1.0, 0.0}};
+	auto off = br_traj::interpolate(wps, 20.0, false, 300, 3, false);
+	EXPECT_EQ(off[21].x, off[22].x);
+	EXPECT_EQ(off[21].y, off[22].y);
+}
+
+TEST(TrajDedupe, SmoothedPathAlsoHasNoDuplicates){
+	std::vector<Waypoint> wps = {{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {1.0, 1.0, 0.0}};
+	auto out = br_traj::interpolate(wps, 20.0, true, 10, 3);
+	for(size_t i = 1; i < out.size(); i++)
+		EXPECT_GT(std::hypot(out[i].x - out[i - 1].x, out[i].y - out[i - 1].y), 1e-6) << "index " << i;
+}
+
+// w_ma 30: straight runs stay on the line, only the corner is rounded (by a few cm)
+TEST(TrajSmooth, SmallWindowKeepsStraightRuns){
+	std::vector<Waypoint> wps = {{0.0, 0.0, 0.0}, {0.0, 3.0, 0.0}, {-1.5, 3.0, 0.0}, {-1.5, 0.5, 0.0}};
+	auto raw = br_traj::interpolate(wps, 20.0, false);
+	auto out = br_traj::interpolate(wps, 20.0, true, 30, 3);
+	ASSERT_EQ(out.size(), raw.size());
+	double cut = 1e9;
+	for(size_t i = 0; i < out.size(); i++){
+		const double dCorner = std::min(std::hypot(raw[i].x - 0.0, raw[i].y - 3.0), std::hypot(raw[i].x + 1.5, raw[i].y - 3.0));
+		if(dCorner > 0.6){
+			// sideways move under 0.1 mm on the straight parts
+			if(raw[i].x == 0.0){
+				EXPECT_NEAR(out[i].x, 0.0, 1e-4);
+			}
+			if(raw[i].y == 3.0){
+				EXPECT_NEAR(out[i].y, 3.0, 1e-4);
+			}
+		}
+		cut = std::min(cut, std::hypot(out[i].x - 0.0, out[i].y - 3.0));
+	}
+	EXPECT_GT(cut, 0.02);
+	EXPECT_LT(cut, 0.08);
 }

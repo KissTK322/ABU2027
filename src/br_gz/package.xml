@@ -20,8 +20,10 @@
   <depend>ament_index_cpp</depend>
   <depend>br_interfaces</depend>
   <depend>br_core</depend>
+  <depend>br_deskew</depend>
   <depend>gz_transport_vendor</depend>
   <depend>gz_msgs_vendor</depend>
+  <depend>yaml_cpp_vendor</depend>
   <test_depend>ament_cmake_gtest</test_depend>
   <exec_depend>br_autonomy</exec_depend>
   <exec_depend>br_fake_hw</exec_depend>

@@ -25,7 +25,8 @@ Edit `config/web.yaml` (PIN, port, profiles) and restart the server; with `--sym
 
 - **Ready** : checklist (web STOP released, profiles marked `required_for_ready` running, temperature, CPU).
 - **Status** : CPU, temperature, memory, load, CPU of the web server itself, running modes.
-- **Launch** : one card per profile of `web.yaml` with Start / Stop / Log, and Stop all. A Max tier switch (L1 only / L1 + L2) sets `{max_tier}` for the next start of the profiles that start the autonomy (`fake`, `robot`, `match_gz`, `drive_gz`, `carto_gz`); the start value is `max_tier` in `web.yaml` (default `L1`), a restart of the server resets it. The Match page shows it.
+- **Launch** : one card per profile of `web.yaml` with Start / Stop / Log, and Stop all.  A Gazebo environment card (Field only / Diamond Hall (ceiling 7 m, map not usable yet) / Diamond Hall (no ceiling) and, for the halls, Centre / Near stage / Near wall / Corner) sets `{sim_env_args}` (`env:=... field_pos:=...`) and `{sim_pbstream}` for the next start of the profiles with `sim_env: true` (`gazebo`, `gazebo3d`, `drive_gz`, `carto_gz`, `map_gz`). The map is `maps/abu2027_sim_3d_U2.pbstream` for the field and `maps/abu2027_sim_3d_hall_<field_pos>.pbstream` for the 7 m hall, `maps/abu2027_sim_3d_hall_noceil_<field_pos>.pbstream` for the no-ceiling hall (only `centre` exists yet, the others show Map not found) (`sim_maps_dir`, `sim_map_field`, `sim_map_hall`, `sim_map_hall_noceil` of `web.yaml`). A profile with `needs_map: true` (`carto_gz`) is not started when that file is missing, the card shows the message (make the map first with Map the field for the same pair). A Max tier switch (L1 only / L1 + L2) sets `{max_tier}` for the next start of the profiles that start the autonomy (`fake`, `robot`, `match_gz`, `drive_gz`, `carto_gz`); the start value is `max_tier` in `web.yaml` (default `L1`), a restart of the server resets it. The Match page shows it.
+- **Match** camera box: a topic field (default `/image_raw`) and Show / Hide. While the Match page is open and Show is on, the page loads `http://<host>:<video_port>/stream?topic=...&type=mjpeg&quality=60&width=640&height=360` from web_video_server; otherwise the image `src` is removed so nothing streams. Start the **Camera stream** mode (`video` profile, needs `sudo apt install ros-jazzy-web-video-server`, port `video_port` of `web.yaml`) and a Gazebo mode first, else the box shows "No camera stream". The **Camera view** mode (rqt_image_view window) stays as the fallback.
 - **Drive** : two touch pads (move, turn) and keyboard W/S, A/D, Q/E. The page repeats the command every 100 ms while a
   pad or key is held; when it stops for 300 ms the server sends one zero `cmd_vel` and goes quiet. Limits `drive.max_v`
   and `drive.max_w` of `web.yaml`. Refused while the web STOP is latched, or in `match_mode` while a match runs.
@@ -56,7 +57,8 @@ All calls need the PIN as header `X-Pin` (or `?pin=` for `<img>` and WebSocket U
 | Call | Result |
 |---|---|
 | `POST /api/config/max_tier` | body `{max_tier: "L1" or "L2"}`, used at the next start of a profile |
-| `GET /api/config` | port, profiles, team, match_mode, max_tier (never the PIN) |
+| `POST /api/config/sim_env` | body `{env: "field", "diamond_hall" or "diamond_hall_noceil", field_pos: "centre" ...}` (one of them is enough), used at the next start; the answer has the map path and `map_exists` |
+| `GET /api/config` | port, profiles, team, match_mode, max_tier, sim_env (env, field_pos, map, map_exists), never the PIN |
 | `GET /api/status[?topics=1]` | cpu, temperature, memory, load, web CPU, profile states, estop |
 | `POST /api/profiles/<name>/start` `/stop` | `{ok}` |
 | `GET /api/profiles/<name>/log?lines=N` | `{log}` |

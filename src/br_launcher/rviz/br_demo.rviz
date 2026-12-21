@@ -39,6 +39,34 @@ Visualization Manager:
       Color: 255; 170; 0
       Line Style: Lines
       Line Width: 0.03
+    # lidar points in the map frame after Cartographer matched them (only when Cartographer runs)
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Cartographer matched points
+      Enabled: true
+      Topic:
+        Depth: 2
+        Durability Policy: Volatile
+        Reliability Policy: Best Effort
+        Value: /scan_matched_points2
+      Style: Points
+      Size (Pixels): 3
+      Color Transformer: AxisColor
+      Axis: Z
+      Decay Time: 0
+    # raw lidar cloud, off by default (heavy on CPU)
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Lidar cloud
+      Enabled: false
+      Topic:
+        Depth: 2
+        Durability Policy: Volatile
+        Reliability Policy: Best Effort
+        Value: /cloud
+      Style: Points
+      Size (Pixels): 2
+      Color Transformer: FlatColor
+      Color: 255; 255; 255
+      Decay Time: 0
   Global Options:
     Background Color: 48; 48; 48
     Fixed Frame: map

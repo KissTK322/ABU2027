@@ -182,6 +182,7 @@ TEST_F(WebServerTest, ConfigNeverHasPin){
 	ASSERT_EQ(r.i32Status, 200);
 	EXPECT_EQ(r.sBody.find("4321"), std::string::npos);
 	EXPECT_EQ(json::parse(r.sBody)["profiles"][0]["name"], "a");
+	EXPECT_EQ(json::parse(r.sBody)["video_port"], 8081);
 }
 
 TEST_F(WebServerTest, PingNeedsNoPin){
@@ -297,4 +298,31 @@ TEST_F(WebServerTest, MaxTierSwitch){
 	ASSERT_EQ(r.i32Status, 200);
 	EXPECT_EQ(json::parse(r.sBody)["max_tier"], "L2");
 	EXPECT_EQ(json::parse(get("/api/config", "4321").sBody)["max_tier"], "L2");
+}
+
+TEST_F(WebServerTest, SimEnvSwitchGivesTheMapOfThePair){
+	json c = json::parse(get("/api/config", "4321").sBody)["sim_env"];
+	EXPECT_EQ(c["env"], "field");
+	EXPECT_EQ(c["field_positions"].size(), 4u);
+	EXPECT_EQ(get("/api/config/sim_env", "", "POST", "{\"env\":\"diamond_hall\"}").i32Status, 401);
+	EXPECT_EQ(get("/api/config/sim_env", "4321", "POST", "{\"env\":\"moon\"}").i32Status, 400);
+	EXPECT_EQ(get("/api/config/sim_env", "4321", "POST", "{\"env\":\"diamond_hall\",\"field_pos\":\"roof\"}").i32Status, 400);
+	tReply r = get("/api/config/sim_env", "4321", "POST", "{\"env\":\"diamond_hall\",\"field_pos\":\"corner\"}");
+	ASSERT_EQ(r.i32Status, 200);
+	json j = json::parse(r.sBody);
+	EXPECT_EQ(j["env"], "diamond_hall");
+	EXPECT_EQ(j["field_pos"], "corner");
+	EXPECT_NE(j["map"].get<std::string>().find("abu2027_sim_3d_hall_corner.pbstream"), std::string::npos);
+	EXPECT_FALSE(j["map_exists"].get<bool>());
+	// only the position changes, the env stays
+	r = get("/api/config/sim_env", "4321", "POST", "{\"field_pos\":\"centre\"}");
+	ASSERT_EQ(r.i32Status, 200);
+	EXPECT_EQ(json::parse(r.sBody)["env"], "diamond_hall");
+	EXPECT_EQ(json::parse(get("/api/config", "4321").sBody)["sim_env"]["field_pos"], "centre");
+	r = get("/api/config/sim_env", "4321", "POST", "{\"env\":\"diamond_hall_noceil\"}");
+	ASSERT_EQ(r.i32Status, 200);
+	j = json::parse(r.sBody);
+	EXPECT_EQ(j["env"], "diamond_hall_noceil");
+	EXPECT_EQ(j["envs"].size(), 3u);
+	EXPECT_NE(j["map"].get<std::string>().find("abu2027_sim_3d_hall_noceil_centre.pbstream"), std::string::npos);
 }

@@ -1,6 +1,7 @@
 // BR web app config loader
 // Robot Club KMITL (RB27) BR team
 
+#include <algorithm>
 #include <cstdlib>
 #include <stdexcept>
 
@@ -50,11 +51,27 @@ tWebConfig web_loadConfig(const std::string &path){
 		if(cfg.sMaxTier != "L1" && cfg.sMaxTier != "L2"){
 			throw std::runtime_error("max_tier must be L1 or L2, got " + cfg.sMaxTier);
 		}
+		cfg.sSimEnv = root["sim_env"].as<std::string>(cfg.sSimEnv);
+		cfg.sSimFieldPos = root["sim_field_pos"].as<std::string>(cfg.sSimFieldPos);
+		if(root["sim_field_positions"]){
+			cfg.vSimFieldPos = web_readList(root["sim_field_positions"]);
+		}
+		cfg.sSimMapsDir = web_expandHome(root["sim_maps_dir"].as<std::string>(cfg.sSimMapsDir));
+		cfg.sSimMapField = root["sim_map_field"].as<std::string>(cfg.sSimMapField);
+		cfg.sSimMapHall = root["sim_map_hall"].as<std::string>(cfg.sSimMapHall);
+		cfg.sSimMapHallNoceil = root["sim_map_hall_noceil"].as<std::string>(cfg.sSimMapHallNoceil);
+		if(cfg.sSimEnv != "field" && cfg.sSimEnv != "diamond_hall" && cfg.sSimEnv != "diamond_hall_noceil"){
+			throw std::runtime_error("sim_env must be field, diamond_hall or diamond_hall_noceil, got " + cfg.sSimEnv);
+		}
+		if(std::find(cfg.vSimFieldPos.begin(), cfg.vSimFieldPos.end(), cfg.sSimFieldPos) == cfg.vSimFieldPos.end()){
+			throw std::runtime_error("sim_field_pos " + cfg.sSimFieldPos + " is not in sim_field_positions");
+		}
 		cfg.f64RequiresDelay = root["requires_delay"].as<double>(cfg.f64RequiresDelay);
 		cfg.f64TermAfter = root["term_after"].as<double>(cfg.f64TermAfter);
 		cfg.f64KillAfter = root["kill_after"].as<double>(cfg.f64KillAfter);
 		cfg.i32StatusPeriodMs = root["status_period_ms"].as<int>(cfg.i32StatusPeriodMs);
 		cfg.i32MaxWsClients = root["max_ws_clients"].as<int>(cfg.i32MaxWsClients);
+		cfg.i32VideoPort = root["video_port"].as<int>(cfg.i32VideoPort);
 		cfg.sSimDir = web_expandHome(root["sim_dir"].as<std::string>("~/.ros/br_web/sim"));
 		cfg.i32SimThreads = root["sim_threads"].as<int>(cfg.i32SimThreads);
 		cfg.sSimBin = web_expandHome(root["sim_bin"].as<std::string>(""));
@@ -92,6 +109,9 @@ tWebConfig web_loadConfig(const std::string &path){
 				p.bAutostart = spec["autostart"].as<bool>(false);
 				p.bHidden = spec["hidden"].as<bool>(false);
 				p.bRequiredForReady = spec["required_for_ready"].as<bool>(false);
+				p.bSim = spec["sim"].as<bool>(false);
+				p.bSimEnv = spec["sim_env"].as<bool>(false);
+				p.bNeedsMap = spec["needs_map"].as<bool>(false);
 				if(p.sCommand.empty()){
 					throw std::runtime_error("profile " + p.sName + " has no command");
 				}

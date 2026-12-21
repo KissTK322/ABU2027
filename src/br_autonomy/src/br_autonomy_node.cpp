@@ -25,6 +25,8 @@
 #include "br_interfaces/msg/world_state.hpp"
 #include "br_interfaces/srv/plan_path.hpp"
 #include "br_interfaces/srv/set_world_fact.hpp"
+#include "sensor_msgs/msg/point_cloud2.hpp"
+#include "ref_reset.hpp"
 #include "ros_backend.hpp"
 #include "sky_top_vote.hpp"
 #include "tier_grid_manager.hpp"
@@ -192,6 +194,38 @@ class BrAutonomyNode : public rclcpp::Node{
 		declare_parameter("localization.timeout_s", rp.loc.timeout_s);
 		get_parameter("localization.timeout_s", rp.loc.timeout_s);
 
+		// Localization reset at a reference point (ramp end, Transfer Area), off by default
+		RefResetParams rr;
+		declare_parameter("loc_reset.enabled", rr.enabled);
+		get_parameter("loc_reset.enabled", rr.enabled);
+		declare_parameter("loc_reset.xy_m", rr.xy_m);
+		get_parameter("loc_reset.xy_m", rr.xy_m);
+		declare_parameter("loc_reset.z_m", rr.z_m);
+		get_parameter("loc_reset.z_m", rr.z_m);
+		declare_parameter("loc_reset.yaw_rad", rr.yaw_rad);
+		get_parameter("loc_reset.yaw_rad", rr.yaw_rad);
+		declare_parameter("loc_reset.max_xy_m", rr.max_xy_m);
+		get_parameter("loc_reset.max_xy_m", rr.max_xy_m);
+		declare_parameter("loc_reset.still_s", rr.still_s);
+		get_parameter("loc_reset.still_s", rr.still_s);
+		declare_parameter("loc_reset.still_move_m", rr.still_move_m);
+		get_parameter("loc_reset.still_move_m", rr.still_move_m);
+		declare_parameter("loc_reset.min_points", rr.min_points);
+		get_parameter("loc_reset.min_points", rr.min_points);
+		declare_parameter("loc_reset.cloud_age_s", rr.cloud_age_s);
+		get_parameter("loc_reset.cloud_age_s", rr.cloud_age_s);
+		declare_parameter("loc_reset.arrive_wait_s", rr.arrive_wait_s);
+		get_parameter("loc_reset.arrive_wait_s", rr.arrive_wait_s);
+		declare_parameter("loc_reset.cooldown_s", rr.cooldown_s);
+		get_parameter("loc_reset.cooldown_s", rr.cooldown_s);
+		declare_parameter("loc_reset.ref_radius_m", f64RefRadius);
+		get_parameter("loc_reset.ref_radius_m", f64RefRadius);
+		declare_parameter("loc_reset.pois", sRefPois);
+		get_parameter("loc_reset.pois", sRefPois);
+		std::string sCloudTopic = "/cloud";
+		declare_parameter("loc_reset.cloud_topic", sCloudTopic);
+		get_parameter("loc_reset.cloud_topic", sCloudTopic);
+
 		// Core and backend
 		try{
 			if(sConfigDir.empty())
@@ -216,6 +250,21 @@ class BrAutonomyNode : public rclcpp::Node{
 			rp,
 			std::bind(&BrAutonomyNode::br_treeTick, this)
 		);
+		if(rr.enabled){
+			refReset = std::make_unique<RefReset>(rr);
+			subCloud = create_subscription<sensor_msgs::msg::PointCloud2>(
+				sCloudTopic,
+				rclcpp::SensorDataQoS(),
+				[this](sensor_msgs::msg::PointCloud2::ConstSharedPtr m) {
+					nCloudPoints = int(m->width * m->height);
+					f64CloudT = this->now().seconds();
+				});
+			RCLCPP_INFO(
+				this->get_logger(),
+				"loc_reset on: xy %.2f z %.2f m, yaw %.2f rad, min %d lidar points, cloud %s",
+				rr.xy_m, rr.z_m, rr.yaw_rad, rr.min_points, sCloudTopic.c_str()
+			);
+		}
 		grids = std::make_unique<TierGridManager>(*this, sFrame);
 		backend->setGridManager(grids.get());
 		detector = std::make_unique<TierDetector>(f64BaseLinkHeight);
@@ -329,6 +378,10 @@ class BrAutonomyNode : public rclcpp::Node{
 	void br_afterTick(){
 		const double f64Now = backend->now();
 
+		// The BT event trace (task failures, tier changes) goes to the log, one line each
+		for(; u64EventsLogged < ctx->events.size(); u64EventsLogged++)
+			RCLCPP_INFO(this->get_logger(), "BT_EVENT t %.1f: %s", ctx->events[u64EventsLogged].t, ctx->events[u64EventsLogged].what.c_str());
+
 		// The path handed to the tracker, only if somebody listens
 		if(backend->pathSeq() != u64LastPathSeq){
 			u64LastPathSeq = backend->pathSeq();
@@ -366,8 +419,45 @@ class BrAutonomyNode : public rclcpp::Node{
 			}
 		}
 
+		if(refReset) br_refReset(f64Now);
+
 		if(ctx->world.version != u32LastVersion || f64Now - f64LastWorldPub >= f64WorldPeriod)
 			br_publishWorld(f64Now);
+	}
+
+	// Reset of the localization at a reference point: the BT has driven there (motion done,
+	// tier of the point is the tier state), the robot stands, the lidar sees enough, and
+	// the localization is suspect or off the expected pose. One check per arrival
+	void br_refReset(double f64Now){
+		RefResetInput in;
+		in.t = f64Now;
+		in.tf_ok = backend->localizationOk();
+		in.suspect = ctx->localization_suspect;
+		in.est = backend->pose();
+		in.est_z = backend->poseZ();
+		in.points = nCloudPoints;
+		in.cloud_t = f64CloudT;
+		const auto& wp = backend->lastPath().poses;
+		if(backend->motionStatus() == br_bt::OpStatus::Succeeded && !wp.empty() && !backend->frozen()){
+			const auto& q = wp.back().pose;
+			in.expected = br::Pose2{q.position.x, q.position.y, 2.0 * std::atan2(q.orientation.z, q.orientation.w)};
+			for(const auto& poi : ctx->pois){
+				if(std::find(sRefPois.begin(), sRefPois.end(), poi.id) == sRefPois.end()) continue;
+				if(poi.tier != ctx->world.br.tier) continue;
+				if(std::hypot(poi.pose.x - in.expected.x, poi.pose.y - in.expected.y) > f64RefRadius) continue;
+				in.at_reference = true;
+				in.expected_z = ctx->tierZ(poi.tier) + ctx->params.base_link_height;
+				break;
+			}
+		}
+		const RefResetDecision d = refReset->update(in);
+		if(d.checked) RCLCPP_INFO(this->get_logger(), "LOC_RESET_CHECK t %.1f: %s", f64Now, d.why.c_str());
+		if(d.reset){
+			RCLCPP_WARN(this->get_logger(), "LOC_RESET #%d at the reference point, localization restarted at the expected pose", refReset->resets());
+			br::Pose2 at = in.expected;
+			if(refReset->params().yaw_rad <= 0.0) at.yaw = in.est.yaw; // keep the yaw, the xy z are the known part
+			backend->reinitLocalization(at, in.expected_z);
+		}
 	}
 
 	void br_slowTick(){
@@ -561,6 +651,7 @@ class BrAutonomyNode : public rclcpp::Node{
 	double f64TickPeriod = 0.05, f64WorldPeriod = 1.0, f64LastWorldPub = -1e9, f64DisagreeSince = -1;
 	uint32_t u32LastVersion = UINT32_MAX;
 	uint64_t u64LastPathSeq = 0;
+	uint64_t u64EventsLogged = 0;
 	std::string sFrame;
 	std::vector<std::string> lastBlocked;
 
@@ -568,6 +659,11 @@ class BrAutonomyNode : public rclcpp::Node{
 	std::shared_ptr<RosBackend> backend;
 	std::unique_ptr<TierGridManager> grids;
 	std::unique_ptr<TierDetector> detector;
+	std::unique_ptr<RefReset> refReset;
+	std::vector<std::string> sRefPois = {"transfer"};
+	double f64RefRadius = 0.8, f64CloudT = -1e9;
+	int nCloudPoints = 0;
+	rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr subCloud;
 	BT::BehaviorTreeFactory factory;
 	BT::Tree tree;
 

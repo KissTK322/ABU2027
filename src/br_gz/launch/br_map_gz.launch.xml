@@ -8,18 +8,31 @@
 	  sparse sim field, the robot then gets lost, see br_gz/README.md)
 	The trajectory starts at the blue start_B pose, so the map is in the field frame
 	At the end the script calls /finish_trajectory and /write_state, the
-	map is pbstream (default ~/br_stack/maps/abu2027_sim_3d_U.pbstream)
+	map is pbstream (default ~/br_stack/maps/abu2027_sim_3d_U2.pbstream)
 	auto_route false: only the sim and cartographer, send paths and finish by hand
 	Needs about 2000 MB of free RAM -->
 <launch>
+	<!-- env field, diamond_hall or diamond_hall_noceil, field_pos centre, near_stage, near_wall, corner (br_gz.launch.xml), the default pbstream
+		is maps/abu2027_sim_3d_U2.pbstream (field) or maps/abu2027_sim_3d_hall_<field_pos>.pbstream (diamond_hall), maps/abu2027_sim_3d_hall_noceil_<field_pos>.pbstream (diamond_hall_noceil) -->
+	<arg name="env" default="field"/>
+	<arg name="field_pos" default="centre"/>
+	<!-- hall_config empty = the yaml that belongs to env (br_gz.launch.xml) -->
+	<arg name="hall_config" default=""/>
 	<arg name="gui" default="false"/>
 	<arg name="rviz" default="false"/>
 	<arg name="software_render" default="true"/>
-	<arg name="pbstream" default="$(env HOME)/br_stack/maps/abu2027_sim_3d_U.pbstream"/>
+	<arg name="body_mesh" default="true"/>
+	<arg name="pbstream" default="$(env HOME)/br_stack/maps/$(eval '&quot;abu2027_sim_3d_U2&quot; if &quot;$(var env)&quot; not in (&quot;diamond_hall&quot;, &quot;diamond_hall_noceil&quot;) else &quot;abu2027_sim_3d_hall_$(var field_pos)&quot; if &quot;$(var env)&quot; == &quot;diamond_hall&quot; else &quot;abu2027_sim_3d_hall_noceil_$(var field_pos)&quot;').pbstream"/>
 	<arg name="auto_route" default="true"/>
 	<arg name="configuration_basename" default="br_map_3d_sim.lua"/>
 	<!-- lidar pitch on base_link in rad, 0 = upright (real robot), + = nose down -->
 	<arg name="lidar_tilt" default="0.0"/>
+	<!-- odometry for the mapping: /odom_wheel (what the localization uses, slip and yaw drift),
+		/odom is the gz truth -->
+	<arg name="odom_topic" default="/odom_wheel"/>
+	<!-- half speed (0.5 m/s) for the mapping run: more scan overlap -->
+	<arg name="tracker_params" default="$(find-pkg-share br_gz)/config/irob_maneuv3r_sim_map.yaml"/>
+	<arg name="mecanum_params" default="$(find-pkg-share br_gz)/config/mecanum_map.yaml"/>
 
 	<!-- Zone 1 is start_B of the blue team, the Lua starts the trajectory there -->
 	<include file="$(find-pkg-share br_gz)/launch/br_drive_gz.launch.xml">
@@ -31,7 +44,14 @@
 		<arg name="lidar_tilt" value="$(var lidar_tilt)"/>
 		<arg name="autonomy" value="false"/>
 		<arg name="pose_source" value="truth"/>
+		<arg name="tracker_params" value="$(var tracker_params)"/>
+		<arg name="mecanum_params" value="$(var mecanum_params)"/>
 		<arg name="software_render" value="$(var software_render)"/>
+		<arg name="body_mesh" value="$(var body_mesh)"/>
+		<arg name="env" value="$(var env)"/>
+		<arg name="field_pos" value="$(var field_pos)"/>
+		<arg name="hall_config" value="$(var hall_config)"/>
+		<arg name="pbstream" value="$(var pbstream)"/>
 	</include>
 
 	<node pkg="cartographer_ros" exec="cartographer_node" name="cartographer_node" output="screen"
@@ -39,7 +59,7 @@
 		<param name="use_sim_time" value="true"/>
 		<remap from="imu" to="/imu"/>
 		<remap from="points2" to="/cloud"/>
-		<remap from="odom" to="/odom"/>
+		<remap from="odom" to="$(var odom_topic)"/>
 		<remap from="/tf" to="/tf_carto"/>
 	</node>
 

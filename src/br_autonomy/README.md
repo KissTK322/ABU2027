@@ -34,6 +34,7 @@ Mapping and initial pose options are in `docs/localization_howto.md`.
 - ```freeze``` ```std_msgs::msg::Bool``` true stops the robot. Same QoS as ```start```.
 - ```transfer_area``` ```br_interfaces::msg::TransferAreaState``` blocks seen in the Transfer Area.
 - TF ```map_frame``` to ```base_frame```.
+- ```loc_reset.cloud_topic``` (```/cloud```) ```sensor_msgs::msg::PointCloud2```, only when ```loc_reset.enabled```: the number of points of the last scan is the evidence of a good lidar view.
 #### Published topics
 - ```poses``` ```nav_msgs::msg::Path``` waypoints for the trajectory maker. Reliable, depth 1.
 - ```irob_cmd``` ```irob_msgs::msg::IrobCmdMsg``` ```stop``` to the tracker.
@@ -69,6 +70,13 @@ Mapping and initial pose options are in `docs/localization_howto.md`.
 - ```nav.starting_timeout_s``` ```nav.stuck_factor``` ```nav.stuck_extra_s``` navigation handshake timers.
 - ```localization.mode``` ```none``` or ```cartographer```, plus ```configuration_directory``` ```configuration_basename```
   ```start_service``` ```finish_service``` ```timeout_s```.
+- ```loc_reset.*``` localization reset at a reference point (default ```enabled: false```, on in the sim through ```br_drive_gz``` arg ```loc_reset```, not tested on the robot). When the BT has driven to
+  a POI of ```pois``` (default ```transfer```, the end of the ramp at the Transfer Area; the end of the last path within ```ref_radius_m``` of it, the tier state is the tier of the POI),
+  the robot stands (```still_s```, estimate moves less than ```still_move_m```), the last scan has at least ```min_points``` points (not older than ```cloud_age_s```) and the localization is suspect
+  (```localization_suspect```) or the estimate is off the expected pose (end of the path) by more than ```xy_m``` / ```z_m``` / ```yaw_rad``` (0 = off, default), the autonomy calls the localization client
+  (finish_trajectory, start_trajectory) at the expected pose. Not when the estimate is farther than ```max_xy_m``` (lost, a reset would be blind), not within ```cooldown_s``` of the last reset,
+  and one check per arrival (given up ```arrive_wait_s``` after the arrival when the evidence stays weak). Every check is logged (```LOC_RESET_CHECK```), every reset too (```LOC_RESET```).
+  Logic in `src/ref_reset.cpp` (no ROS, `test/test_ref_reset.cpp`).
 
 `transfer_perception_node` takes ```team``` ```box``` ```target_frame``` ```max_rate_hz``` ```tier_z``` ```cell``` and the
 ```earth_*``` ```sky_*``` ```mustika_*``` thresholds, defaults are in `src/transfer_perception.hpp`.

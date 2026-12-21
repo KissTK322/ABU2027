@@ -11,6 +11,7 @@
 #include <unistd.h>
 
 #include <rclcpp/rclcpp.hpp>
+#include <nav_msgs/msg/occupancy_grid.hpp>
 #include <nav_msgs/msg/path.hpp>
 
 #include "br_traj/br_traj_node.hpp"
@@ -86,7 +87,49 @@ TEST(TrajNode, SmoothOnKeepsLengthAndEnds){
 	poses.poses = {mkPose(0.0, 0.0, 0.0), mkPose(1.0, 0.0, 0.0), mkPose(1.0, 1.0, 0.0)};
 	rig.sendAndWait(poses);
 	const auto& path = rig.got.at(0);
-	EXPECT_EQ(path.poses.size(), 22u + 22u);
+	EXPECT_EQ(path.poses.size(), 22u + 21u);
+	EXPECT_DOUBLE_EQ(path.poses.back().pose.position.y, 1.0);
+}
+
+TEST(TrajNode, SmoothWithoutGridStaysRaw){
+	Rig rig(rclcpp::NodeOptions().append_parameter_override("smooth", true).append_parameter_override("ccma_w_ma", 10));
+	nav_msgs::msg::Path poses;
+	poses.header.frame_id = "map";
+	poses.poses = {mkPose(0.0, 0.0, 0.0), mkPose(1.0, 0.0, 0.0), mkPose(1.0, 1.0, 0.0)};
+	rig.sendAndWait(poses);
+	const auto& path = rig.got.at(0);
+	// no tier grid arrived, so the corner is not rounded: the corner waypoint is on the path
+	bool corner = false;
+	for(const auto& ps : path.poses)
+		if(ps.pose.position.x == 1.0 && ps.pose.position.y == 0.0)
+			corner = true;
+	EXPECT_TRUE(corner);
+}
+
+TEST(TrajNode, SmoothWithGridRoundsCorner){
+	Rig rig(rclcpp::NodeOptions().append_parameter_override("smooth", true).append_parameter_override("ccma_w_ma", 10));
+	auto pubGrid = rig.helper->create_publisher<nav_msgs::msg::OccupancyGrid>("grid/L1", rclcpp::QoS(1).reliable().transient_local());
+	nav_msgs::msg::OccupancyGrid g;
+	g.header.frame_id = "map";
+	g.info.resolution = 0.25;
+	g.info.width = 40;
+	g.info.height = 40;
+	g.info.origin.position.x = -2.0;
+	g.info.origin.position.y = -2.0;
+	g.info.origin.orientation.w = 1.0;
+	g.data.assign(40 * 40, 0);
+	pubGrid->publish(g);
+	// the node has the grid when the transient local message arrived
+	ASSERT_TRUE(rig.spinUntil([&rig]{return rig.traj->hasGrid();}));
+	nav_msgs::msg::Path poses;
+	poses.header.frame_id = "map";
+	poses.poses = {mkPose(0.0, 0.0, 0.0), mkPose(1.0, 0.0, 0.0), mkPose(1.0, 1.0, 0.0)};
+	rig.sendAndWait(poses);
+	const auto& path = rig.got.at(0);
+	double best = 1e9;
+	for(const auto& ps : path.poses)
+		best = std::min(best, std::hypot(ps.pose.position.x - 1.0, ps.pose.position.y));
+	EXPECT_GT(best, 0.005);
 	EXPECT_DOUBLE_EQ(path.poses.back().pose.position.y, 1.0);
 }
 

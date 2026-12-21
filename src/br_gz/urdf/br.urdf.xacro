@@ -17,6 +17,7 @@
 	<xacro:arg name="viewer" default="false"/>
 	<xacro:property name="viewer" value="${'$(arg viewer)' == 'true'}"/>
 	<xacro:arg name="camera_params" default="$(find br_gz)/config/camera.yaml"/>
+	<xacro:arg name="body_mesh" default="true"/>
 	<!-- camera false: no camera sensor (the camera is most
 		of the CPU of the gz server on a PC without a GPU) -->
 	<xacro:arg name="camera" default="true"/>
@@ -47,6 +48,15 @@
 				iyy="${mass * (W * W + H * H) / 12.0}" iyz="0"
 				izz="${mass * 2.0 * W * W / 12.0}"/>
 		</inertial>
+		<xacro:if value="${'$(arg body_mesh)' == 'true'}">
+		<visual>
+			<origin xyz="0 0 ${gap - Z}" rpy="1.57079632679 0 0"/>
+			<geometry>
+				<mesh filename="package://br_gz/meshes/br_body.obj" scale="1 1 1"/>
+			</geometry>
+		</visual>
+		</xacro:if>
+		<xacro:unless value="${'$(arg body_mesh)' == 'true'}">
 		<visual>
 			<origin xyz="0 0 ${gap + H / 2.0 - Z}" rpy="0 0 0"/>
 			<geometry>
@@ -56,6 +66,7 @@
 				<color rgba="0.55 0.58 0.62 1.0"/>
 			</material>
 		</visual>
+		</xacro:unless>
 		<xacro:unless value="${viewer}">
 		<collision>
 			<origin xyz="0 0 ${gap + H / 2.0 - Z}" rpy="0 0 0"/>
@@ -161,6 +172,17 @@
 			<tf_topic>/model/br/tf</tf_topic>
 			<dimensions>3</dimensions>
 		</plugin>
+		<!-- Second odometry, only for br_gz_imu: one message per physics step (0.004 s, 250 Hz).
+			A publish rate of 200 Hz would be cut to 125 Hz (the plugin only checks once per step),
+			so the IMU node resamples this to exactly 200 Hz. The TF of it is not bridged -->
+		<plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
+			<odom_frame>odom</odom_frame>
+			<robot_base_frame>base_link</robot_base_frame>
+			<odom_publish_frequency>250</odom_publish_frequency>
+			<odom_topic>/model/br/odometry_fast</odom_topic>
+			<tf_topic>/model/br/tf_fast</tf_topic>
+			<dimensions>3</dimensions>
+		</plugin>
 	</gazebo>
 
 	</xacro:unless>
@@ -169,7 +191,7 @@
 	<gazebo reference="imu_link">
 		<sensor name="imu" type="imu">
 			<always_on>true</always_on>
-			<update_rate>100</update_rate>
+			<update_rate>200</update_rate>
 			<topic>/br/imu</topic>
 			<gz_frame_id>imu_link</gz_frame_id>
 			<imu>

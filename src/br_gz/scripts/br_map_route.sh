@@ -5,10 +5,10 @@
 # -> tracker), the climb is the tier parameter of br_gz_terrain
 # (what the fake mechanism writes in a match). At
 # the end: finish_trajectory and write_state.
-# usage: br_map_route.sh [pbstream]   (default ~/br_stack/maps/abu2027_sim_3d_U.pbstream)
-OUT=${1:-$HOME/br_stack/maps/abu2027_sim_3d_U.pbstream}
+# usage: br_map_route.sh [pbstream]   (default ~/br_stack/maps/abu2027_sim_3d_U2.pbstream)
+OUT=${1:-$HOME/br_stack/maps/abu2027_sim_3d_U2.pbstream}
 LOG=$(mktemp -d /tmp/br_map_route_XXXXXX)
-PATH_TIMEOUT=${PATH_TIMEOUT:-150}
+PATH_TIMEOUT=${PATH_TIMEOUT:-300}
 
 say(){ echo "[br_map_route] $*"; }
 
@@ -40,10 +40,18 @@ follow(){
 	local pid=$!
 	sleep 3
 	timeout 30 ros2 topic pub --once /br/poses nav_msgs/msg/Path "$yaml" > "$LOG/pub_$name.txt" 2>&1
-	local ok=0
+	local ok=0 near=0 goal=${list##* } p
+	goal=(${goal//,/ })
 	for i in $(seq 1 "$PATH_TIMEOUT"); do
 		sleep 1
 		if grep -q "done" "$LOG/stat_$name.txt"; then ok=1; break; fi
+		# The done message can be missed, so also stop when the truth odom
+		# stays within 0.2 m of the last point for two polls
+		if [ $((i % 3)) = 0 ]; then
+			p=$(timeout 4 ros2 topic echo --once --no-daemon /odom --field pose.pose.position 2> /dev/null | awk '/^x:/{x=$2} /^y:/{y=$2} END{print x, y}')
+			if awk -v p="$p" -v gx="${goal[0]}" -v gy="${goal[1]}" 'BEGIN{split(p, a, " "); exit !(a[1] != "" && (a[1] - gx)^2 + (a[2] - gy)^2 < 0.04)}'; then near=$((near + 1)); else near=0; fi
+			if [ "$near" -ge 2 ]; then ok=1; break; fi
+		fi
 	done
 	kill "$pid" 2>/dev/null
 	wait "$pid" 2>/dev/null
@@ -68,20 +76,23 @@ for i in $(seq 1 60); do
 done
 sleep 5
 
-# Ground lap around the L1 block, start zone B (5.15,
-# -5.15), then up the ramp to the Transfer Area
-follow ground "5.15,-5.15 4.75,-4.5 -4.5,-4.5 -4.5,3.5 4.5,3.5 3.5,3.2 3.5,-0.9,-1.5708"
-# Transfer Area, through the gate, L1 loop around the L2 block, then the
-# L2 climb station on the east side (yaw pi, 0.45 m outside the edge)
-follow l1_a "3.5,-0.9 3.5,-1.3 2.0,-1.3 2.0,-2.0 -2.0,-2.0 -2.0,2.0 2.0,2.0 1.95,0.0,3.1416"
+# Both directions and every part twice, so the pose graph gets loop closures.
+# Ground lap 1 around the field (east lane x 4.8 back to the start zone B), then
+# lap 2 the other way, then up the ramp to the Transfer Area
+follow ground_a "5.15,-5.15 4.75,-4.5 -4.5,-4.5 -4.5,3.5 4.5,3.5 4.8,3.0 4.8,-4.5"
+follow ground_b "4.8,-4.5 4.8,3.4 -4.5,3.5 -4.5,-4.5 4.75,-4.5 4.8,-3.0 4.8,3.4 3.5,3.2 3.5,-0.9,-1.5708"
+# Transfer Area, through the gate, L1 loop around the L2 block clockwise,
+# then the other way, then the L2 climb station on the east side (yaw pi, 0.45 m outside the edge)
+follow l1_a "3.5,-0.9 3.5,-1.3 2.0,-1.3 2.0,-2.0 -2.0,-2.0 -2.0,2.0 2.0,2.0 2.0,-1.3"
+follow l1_b "2.0,-1.3 2.0,2.0 -2.0,2.0 -2.0,-2.0 2.0,-2.0 2.0,-0.5 1.95,0.0,3.1416"
 set_tier 2
 # L2 loop, back to the edge station (yaw 0, inner station), descend
 follow l2 "1.05,0.0 1.0,1.0 -1.0,1.0 -1.0,-1.0 1.0,-1.0 1.05,0.0,0.0"
 set_tier 1
-# L1 loop the other way, back to the Transfer Area
-follow l1_b "1.95,0.0 2.0,-2.0 -2.0,-2.0 -2.0,2.0 2.0,2.0 2.0,-1.3 3.5,-1.3 3.5,-0.9"
-# Down the ramp and back to the start zone on the ground
-follow down "3.5,-0.9 3.5,3.2 4.8,3.4 4.8,-4.9 5.15,-5.15,1.5708"
+# L1 again clockwise, back to the Transfer Area
+follow l1_c "1.95,0.0 2.0,-2.0 -2.0,-2.0 -2.0,2.0 2.0,2.0 2.0,-1.3 3.5,-1.3 3.5,-0.9"
+# Down the ramp, one more ground lap against the first one, back to the start zone
+follow down "3.5,-0.9 3.5,3.2 4.8,3.4 -4.5,3.5 -4.5,-4.5 4.75,-4.5 5.15,-5.15,1.5708"
 
 sleep 3
 mkdir -p "$(dirname "$OUT")"

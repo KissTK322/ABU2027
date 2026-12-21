@@ -160,6 +160,7 @@ const BrMatch = (() => {
 
   function show(on) {
     M.visible = on;
+    camUpdate();
     if (!on) return;
     loadField();
     api('world').then((w) => { if (!M.world) onWorld(w); }).catch(() => {});
@@ -193,6 +194,38 @@ const BrMatch = (() => {
     e.preventDefault();
     post('world/fact', { fact_yaml: $('#m-fact').value }, 'Fact sent');
   };
+
+  /* ---------- camera box: web_video_server MJPEG, the src is only set while the page is visible and Show is on ---------- */
+  const cam = { on: false, live: false };
+  function camUpdate() {
+    const img = $('#m-cam-img');
+    const want = M.visible && cam.on && S.cfg && S.cfg.video_port;
+    if (want && !cam.live) {
+      const topic = encodeURIComponent($('#m-cam-topic').value.trim() || '/image_raw').replace(/%2F/g, '/');
+      $('#m-cam-msg').textContent = '';
+      img.hidden = false;
+      img.src = `http://${host}:${S.cfg.video_port}/stream?topic=${topic}&type=mjpeg&quality=60&width=640&height=360`;
+      cam.live = true;
+    } else if (!want && cam.live) {
+      img.removeAttribute('src');   // stop the stream when not looking at it, saves CPU
+      img.hidden = true;
+      cam.live = false;
+    }
+  }
+  $('#m-cam-img').onerror = () => {
+    if (!cam.live) return;
+    $('#m-cam-img').removeAttribute('src');
+    $('#m-cam-img').hidden = true;
+    cam.live = false;
+    $('#m-cam-msg').textContent = 'No camera stream: start the Camera stream mode (needs ros-jazzy-web-video-server) and a Gazebo mode.';
+  };
+  $('#m-cam-toggle').onclick = () => {
+    cam.on = !cam.on;
+    $('#m-cam-toggle').textContent = cam.on ? 'Hide' : 'Show';
+    if (!cam.on) $('#m-cam-msg').textContent = '';
+    camUpdate();
+  };
+  $('#m-cam-topic').onchange = () => { if (cam.live) { cam.live = false; } camUpdate(); };
   window.addEventListener('resize', () => { M.layout = null; M.base = null; invalidate(); });
   initControls();
   // page opened as #match: app.js clicked the tab before this file was loaded

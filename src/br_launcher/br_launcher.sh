@@ -348,7 +348,7 @@ mode_drive() {
 }
 
 mode_carto_gz() {
-	local map="${BR_PBSTREAM:-$HOME/br_stack/maps/abu2027_sim_3d_U.pbstream}"
+	local map="${BR_PBSTREAM:-$HOME/br_stack/maps/abu2027_sim_3d_U2.pbstream}"
 	if [ ! -s "$map" ]; then
 		err "No sim map at $map. Run 'Map the field (Gazebo)' first."
 		return 1
@@ -358,7 +358,7 @@ mode_carto_gz() {
 }
 
 mode_map_gz() {
-	add_part - "QT_QPA_PLATFORM=xcb $BASE/install/br_gz/lib/br_gz/br_mem_cap.sh ros2 launch br_gz br_map_gz.launch.xml gui:=${BR_GUI:-false} rviz:=${BR_RVIZ:-false} pbstream:=${BR_PBSTREAM:-$HOME/br_stack/maps/abu2027_sim_3d_U.pbstream}"
+	add_part - "QT_QPA_PLATFORM=xcb $BASE/install/br_gz/lib/br_gz/br_mem_cap.sh ros2 launch br_gz br_map_gz.launch.xml gui:=${BR_GUI:-false} rviz:=${BR_RVIZ:-false} pbstream:=${BR_PBSTREAM:-$HOME/br_stack/maps/abu2027_sim_3d_U2.pbstream}"
 	start_mode map_gz
 }
 

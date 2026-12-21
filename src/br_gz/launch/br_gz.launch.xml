@@ -22,6 +22,7 @@
 	<arg name="rviz" default="false"/>
 	<arg name="footprint_width" default="0.70"/>
 	<arg name="base_link_height" default="0.50"/>
+	<arg name="body_mesh" default="true"/>
 	<!-- camera false: no camera sensor, saves most of
 		the CPU (nothing reads the image in br_drive_gz) -->
 	<arg name="camera" default="true"/>
@@ -36,11 +37,30 @@
 	<arg name="cloud_floor_keep" default="100"/>
 	<!-- csv of the hits per scan (t, raw hits, kept), empty = off -->
 	<arg name="cloud_stat_csv" default=""/>
+	<!-- Real driver like lidar: stamp = scan end + lidar_delay, points in packet order,
+		lidar_skew true moves the points by their capture time (gz truth odometry) -->
+	<arg name="lidar_driver_like" default="false"/>
+	<arg name="lidar_skew" default="false"/>
+	<arg name="lidar_delay" default="0.01"/>
 	<!-- viewer true (br_match_gz): kinematic model, no sensors,
 		no bridges, no sim time, the pose comes from br_gz_bridge -->
 	<arg name="viewer" default="false"/>
 	<let name="sim_time" value="$(eval '&quot;$(var viewer)&quot; != &quot;true&quot;')"/>
-	<arg name="world" default="$(find-pkg-share br_gz)/worlds/abu_2027.sdf"/>
+	<!-- env field: the field world as it is. env diamond_hall: the same world plus the Diamond Hall (config/hall_diamond.yaml,
+		env diamond_hall_noceil: same with config/hall_diamond_noceil.yaml (ceiling 25 m, no truss),
+		made at every launch by br_gz_hall_gen), field_pos centre, near_stage, near_wall or corner moves the hall round the
+		field, the field frame, the spawn poses and the maps keep their numbers. world not empty: that file is used as it is -->
+	<arg name="env" default="field"/>
+	<arg name="field_pos" default="centre"/>
+	<!-- hall_config empty: config/hall_diamond.yaml, or hall_diamond_noceil.yaml for env diamond_hall_noceil (ceiling 25 m, no truss) -->
+	<arg name="hall_config" default=""/>
+	<let name="hall_tag" value="$(eval '&quot;hall_noceil&quot; if &quot;$(var env)&quot; == &quot;diamond_hall_noceil&quot; else &quot;hall&quot;')"/>
+	<let name="hall_file" value="$(find-pkg-share br_gz)/config/hall_diamond$(eval '&quot;_noceil&quot; if &quot;$(var env)&quot; == &quot;diamond_hall_noceil&quot; else &quot;&quot;').yaml" if="$(eval '&quot;$(var hall_config)&quot; == &quot;&quot;')"/>
+	<let name="hall_file" value="$(var hall_config)" unless="$(eval '&quot;$(var hall_config)&quot; == &quot;&quot;')"/>
+	<arg name="world" default=""/>
+	<let name="world_file" value="$(var world)"/>
+	<let name="world_file" value="$(find-pkg-share br_gz)/worlds/abu_2027.sdf" if="$(eval '&quot;$(var world)&quot; == &quot;&quot; and &quot;$(var env)&quot; not in (&quot;diamond_hall&quot;, &quot;diamond_hall_noceil&quot;)')"/>
+	<let name="world_file" value="$(command '$(find-pkg-prefix br_gz)/lib/br_gz/br_gz_hall_gen --config $(var hall_file) --field-pos $(var field_pos) --field-world $(find-pkg-share br_gz)/worlds/abu_2027.sdf --out $(env HOME)/.ros/br_gz/world_$(var hall_tag)_$(var field_pos).sdf')" if="$(eval '&quot;$(var world)&quot; == &quot;&quot; and &quot;$(var env)&quot; in (&quot;diamond_hall&quot;, &quot;diamond_hall_noceil&quot;)')"/>
 	<arg name="bridge_config" default="$(find-pkg-share br_gz)/config/bridge.yaml"/>
 	<arg name="bridge_lidar_config" default="$(find-pkg-share br_gz)/config/bridge_$(var lidar_mode).yaml"/>
 	<arg name="camera_params" default="$(find-pkg-share br_gz)/config/camera.yaml"/>
@@ -53,17 +73,17 @@
 	<let name="spawn_z" value="$(eval '$(var base_link_height) + (0.6 if &quot;$(var zone)&quot; == &quot;R&quot; else 0.0)')"/>
 	<let name="spawn_yaw" value="$(eval '-1.57079633 if &quot;$(var zone)&quot; == &quot;R&quot; else 1.57079633')"/>
 
-	<set_env name="GZ_SIM_RESOURCE_PATH" value="$(find-pkg-share br_gz)/models:$(env GZ_SIM_RESOURCE_PATH '')"/>
+	<set_env name="GZ_SIM_RESOURCE_PATH" value="$(find-pkg-share br_gz)/models:$(find-pkg-share br_gz)/..:$(env GZ_SIM_RESOURCE_PATH '')"/>
 
 	<!-- Gazebo server and GUI, the render driver switch covers them (RViz needs the
 		normal driver). Tested: the gz GUI draws the 3D scene with kms_swrast too -->
 	<group if="$(var software_render)">
 		<set_env name="MESA_LOADER_DRIVER_OVERRIDE" value="kms_swrast"/>
-		<executable cmd="gz sim -s -r --headless-rendering $(var world)" output="screen"/>
+		<executable cmd="gz sim -s -r --headless-rendering $(var world_file)" output="screen"/>
 		<executable cmd="env LP_NUM_THREADS=$(var gui_threads) gz sim -g --gui-config $(var gui_config)" output="screen" if="$(var gui)"/>
 	</group>
 	<group unless="$(var software_render)">
-		<executable cmd="gz sim -s -r --headless-rendering $(var world)" output="screen"/>
+		<executable cmd="gz sim -s -r --headless-rendering $(var world_file)" output="screen"/>
 		<executable cmd="env LP_NUM_THREADS=$(var gui_threads) gz sim -g --gui-config $(var gui_config)" output="screen" if="$(var gui)"/>
 	</group>
 
@@ -71,7 +91,7 @@
 	<!-- Robot model -->
 	<node pkg="robot_state_publisher" exec="robot_state_publisher" name="robot_state_publisher" output="screen">
 		<param name="use_sim_time" value="$(var sim_time)"/>
-		<param name="robot_description" type="str" value="$(command 'xacro $(find-pkg-share br_gz)/urdf/br.urdf.xacro lidar_mode:=$(var lidar_mode) lidar_tilt:=$(var lidar_tilt) footprint_width:=$(var footprint_width) viewer:=$(var viewer) base_link_height:=$(var base_link_height) camera_params:=$(var camera_params) camera:=$(var camera)')"/>
+		<param name="robot_description" type="str" value="$(command 'xacro $(find-pkg-share br_gz)/urdf/br.urdf.xacro lidar_mode:=$(var lidar_mode) lidar_tilt:=$(var lidar_tilt) footprint_width:=$(var footprint_width) viewer:=$(var viewer) base_link_height:=$(var base_link_height) camera_params:=$(var camera_params) camera:=$(var camera) body_mesh:=$(var body_mesh)')"/>
 	</node>
 
 	<!-- Spawn after the world is up -->
@@ -103,6 +123,9 @@
 		<param name="floor_keep" value="$(var cloud_floor_keep)"/>
 		<param name="tilt" value="$(var lidar_tilt)"/>
 		<param name="stat_csv" value="$(var cloud_stat_csv)" type="str"/>
+		<param name="driver_like" value="$(var lidar_driver_like)"/>
+		<param name="skew" value="$(var lidar_skew)"/>
+		<param name="driver_delay" value="$(var lidar_delay)"/>
 		<param name="use_sim_time" value="$(var sim_time)"/>
 	</node>
 

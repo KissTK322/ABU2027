@@ -18,10 +18,12 @@ find_package(visualization_msgs REQUIRED)
 find_package(ament_index_cpp REQUIRED)
 find_package(br_interfaces REQUIRED)
 find_package(br_core REQUIRED)
+find_package(br_deskew REQUIRED)
 find_package(gz_transport_vendor REQUIRED)
 find_package(gz_msgs_vendor REQUIRED)
 find_package(gz-transport13 REQUIRED)
 find_package(gz-msgs10 REQUIRED)
+find_package(yaml-cpp REQUIRED)
 
 set(br_gz_dependencies
 	rclcpp
@@ -129,10 +131,31 @@ ament_target_dependencies(
 	br_gz_cloud_filter
 	rclcpp
 	sensor_msgs
+	nav_msgs
+	br_deskew
 )
 
 install(
 	TARGETS br_gz_cloud_filter
+	DESTINATION lib/${PROJECT_NAME}
+)
+
+# Diamond Hall world generator (yaml -> SDF), the library is also used by the test
+add_library(br_gz_hall STATIC
+	src/br_gz_hall.cpp
+)
+target_include_directories(br_gz_hall PUBLIC
+	$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+)
+target_link_libraries(br_gz_hall yaml-cpp)
+
+add_executable(br_gz_hall_gen
+	src/br_gz_hall_gen.cpp
+)
+target_link_libraries(br_gz_hall_gen br_gz_hall)
+
+install(
+	TARGETS br_gz_hall_gen
 	DESTINATION lib/${PROJECT_NAME}
 )
 
@@ -158,7 +181,7 @@ install(
 	DESTINATION lib/${PROJECT_NAME}
 )
 install(
-	DIRECTORY worlds models urdf config launch rviz
+	DIRECTORY worlds models urdf config launch rviz meshes
 	DESTINATION share/${PROJECT_NAME}
 )
 
@@ -168,6 +191,9 @@ ament_environment_hooks(env-hooks/br_gz.dsv)
 if(BUILD_TESTING)
 	find_package(ament_cmake_gtest REQUIRED)
 	ament_add_gtest(test_mecanum_limits test/test_mecanum_limits.cpp)
+	ament_add_gtest(test_hall test/test_hall.cpp)
+	target_link_libraries(test_hall br_gz_hall)
+	target_compile_definitions(test_hall PRIVATE BR_GZ_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
 	# Needs the gz server and software rendering, one test at a time (RAM)
 	foreach(mode 2d 3d)
@@ -222,7 +248,7 @@ if(BUILD_TESTING)
 
 	# Phase C: Cartographer 3D localization on the frozen sim map,
 	# pose error under 0.15 m after 20 s of driving (gz server only)
-	# Skipped (77) when ~/br_stack/maps/abu2027_sim_3d_U.pbstream
+	# Skipped (77) when ~/br_stack/maps/abu2027_sim_3d_U2.pbstream
 	# is not there, make it with br_map_gz.launch.xml
 	add_test(
 		NAME gz_localize

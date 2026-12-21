@@ -44,3 +44,10 @@
   ros_type_name: sensor_msgs/msg/CameraInfo
   gz_type_name: gz.msgs.CameraInfo
   direction: GZ_TO_ROS
+
+# 250 Hz odometry, only read by br_gz_imu (resampled to the 200 Hz IMU)
+- ros_topic_name: /odom_fast
+  gz_topic_name: /model/br/odometry_fast
+  ros_type_name: nav_msgs/msg/Odometry
+  gz_type_name: gz.msgs.Odometry
+  direction: GZ_TO_ROS

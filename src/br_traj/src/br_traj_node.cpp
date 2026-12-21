@@ -7,6 +7,9 @@
 #include <string>
 #include <vector>
 
+#include <ament_index_cpp/get_package_share_directory.hpp>
+
+#include "br_core/grid.hpp"
 #include "br_traj/br_traj_node.hpp"
 
 BrTrajNode::BrTrajNode(const rclcpp::NodeOptions& options) : Node("br_traj", options){
@@ -24,6 +27,33 @@ BrTrajNode::BrTrajNode(const rclcpp::NodeOptions& options) : Node("br_traj", opt
 
 	declare_parameter("ccma_w_cc", 3);
 	get_parameter("ccma_w_cc", i32WCc);
+
+	// every joint waypoint once (a zero step looks like a turn to the tracker)
+	declare_parameter("dedupe", true);
+	get_parameter("dedupe", bDedupe);
+
+	// smoothed points are checked against the tier grids (taper: samples blended back)
+	declare_parameter("grid_check", true);
+	get_parameter("grid_check", bGridCheck);
+	declare_parameter("grid_taper", 10);
+	get_parameter("grid_taper", i32Taper);
+
+	// clearance radius, -1 = footprint radius from br_core grid_params.yaml
+	declare_parameter("clear_radius", -1.0);
+	get_parameter("clear_radius", f64ClearRadius);
+	declare_parameter("grid_params_file", "");
+	std::string sGridParams;
+	get_parameter("grid_params_file", sGridParams);
+	if(bSmooth && bGridCheck && f64ClearRadius < 0.0){
+		f64ClearRadius = 0.40;
+		try{
+			if(sGridParams.empty())
+				sGridParams = ament_index_cpp::get_package_share_directory("br_core") + "/config/grid_params.yaml";
+			f64ClearRadius = br::GridParams::load(sGridParams).footprintRadius();
+		}catch(const std::exception& e){
+			RCLCPP_WARN(this->get_logger(), "grid_params not read (%s), clear_radius 0.40", e.what());
+		}
+	}
 
 	// 20 and 20.0 are both accepted
 	rcl_interfaces::msg::ParameterDescriptor descAnyNumber;
@@ -65,6 +95,17 @@ BrTrajNode::BrTrajNode(const rclcpp::NodeOptions& options) : Node("br_traj", opt
 				std::placeholders::_1)
 		);
 
+	// Tier grids for the smoothing check, the planner publishes them when somebody listens
+	if(bSmooth && bGridCheck){
+		const char* names[3] = {"grid/ground", "grid/L1", "grid/L2"};
+		for(size_t t = 0; t < 3; t++)
+			subGrid[t] = create_subscription<nav_msgs::msg::OccupancyGrid>(
+				names[t],
+				rclcpp::QoS(1).reliable().transient_local(),
+				[this, t](const nav_msgs::msg::OccupancyGrid::SharedPtr msg){traj_gridCallback(t, msg);}
+			);
+	}
+
 	linearPathMsg.header.frame_id = sFrameId;
 	smoothPathMsg.header.frame_id = sFrameId;
 
@@ -100,6 +141,22 @@ void BrTrajNode::traj_posesCallback(const nav_msgs::msg::Path::SharedPtr msg){
 	pubPath->publish(smoothPathMsg);
 }
 
+void BrTrajNode::traj_gridCallback(size_t tier, const nav_msgs::msg::OccupancyGrid::SharedPtr msg){
+	br_traj::TierMap m;
+	m.ox = msg->info.origin.position.x;
+	m.oy = msg->info.origin.position.y;
+	m.res = msg->info.resolution;
+	m.nx = static_cast<int>(msg->info.width);
+	m.ny = static_cast<int>(msg->info.height);
+	if(m.res <= 0.0 || msg->data.size() != static_cast<size_t>(m.nx) * static_cast<size_t>(m.ny))
+		return;
+	m.blocked.resize(msg->data.size());
+	for(size_t k = 0; k < msg->data.size(); k++)
+		m.blocked[k] = (msg->data[k] != 0) ? 1 : 0;
+	tTierMaps[tier] = std::move(m);
+	bHaveMap[tier] = true;
+}
+
 // Single pose from rViz, added to the list and shown as preview only
 void BrTrajNode::traj_goalPoseCallback(const geometry_msgs::msg::PoseStamped::SharedPtr msg){
 	RCLCPP_INFO(this->get_logger(), "Received Pose");
@@ -122,6 +179,22 @@ nav_msgs::msg::Path BrTrajNode::traj_makePath(const std::vector<br_traj::Waypoin
 	return path;
 }
 
+// Keep the smoothed points only where the tier grids allow it (guardSmoothed)
+std::vector<br_traj::Waypoint> BrTrajNode::traj_checkSmooth(const std::vector<br_traj::Waypoint>& raw, const std::vector<br_traj::Waypoint>& smooth){
+	std::vector<br_traj::TierMap> maps;
+	for(size_t t = 0; t < 3; t++)
+		if(bHaveMap[t])
+			maps.push_back(tTierMaps[t]);
+	if(maps.empty()){
+		RCLCPP_WARN(this->get_logger(), "No tier grid received, path is not smoothed");
+		return raw;
+	}
+	int replaced = 0;
+	auto out = br_traj::guardSmoothed(raw, smooth, maps, f64ClearRadius, i32Taper, &replaced);
+	RCLCPP_INFO(this->get_logger(), "Smoothing: %d of %zu points kept on the raw path", replaced, raw.size());
+	return out;
+}
+
 void BrTrajNode::traj_interpolatePoints(){
 	const rclcpp::Time stamp = this->now();
 	linearPathMsg = nav_msgs::msg::Path();
@@ -131,14 +204,14 @@ void BrTrajNode::traj_interpolatePoints(){
 	smoothPathMsg.header = linearPathMsg.header;
 
 	if(tWaypoints.size() >= 2){
-		const auto linear = br_traj::interpolate(tWaypoints, f64PointsPerMeter, false);
+		const auto linear = br_traj::interpolate(tWaypoints, f64PointsPerMeter, false, i32WMa, i32WCc, bDedupe);
 		linearPathMsg = traj_makePath(linear, stamp);
-		if(bSmooth)
-			smoothPathMsg = traj_makePath(
-				br_traj::interpolate(tWaypoints, f64PointsPerMeter, true, i32WMa, i32WCc),
-				stamp
-			);
-		else
+		if(bSmooth){
+			auto smooth = br_traj::interpolate(tWaypoints, f64PointsPerMeter, true, i32WMa, i32WCc, bDedupe);
+			if(bGridCheck)
+				smooth = traj_checkSmooth(br_traj::interpolate(tWaypoints, f64PointsPerMeter, false, i32WMa, i32WCc, bDedupe), smooth);
+			smoothPathMsg = traj_makePath(smooth, stamp);
+		}else
 			smoothPathMsg = linearPathMsg;
 
 		RCLCPP_DEBUG(this->get_logger(), "Interpolated path length: %zu", linearPathMsg.poses.size());

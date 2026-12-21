@@ -1,0 +1,24 @@
+--- a/irob_maneuv3r/src/iRob_maneuv3r_tracker.cpp
++++ b/irob_maneuv3r/src/iRob_maneuv3r_tracker.cpp
+@@ -444,7 +444,8 @@
+ 		// lookahead n points produce n-2 angles
+ 		f32AngleCost = 0.0f;
+ 		for(uint32_t i=0; i < (u32FeedforwardPoints - 2); i++){
+-			f32AngleCost += abs(
++			// heading difference wrapped to -pi..pi (local patch), west to south is pi / 2 and not 3 pi / 2
++			f32AngleCost += fabs(remainder(
+ 				atan2(
+ 					pathMsg.poses[current_pose + i + 1].pose.position.y - pathMsg.poses[current_pose + i].pose.position.y ,
+ 					pathMsg.poses[current_pose + i + 1].pose.position.x - pathMsg.poses[current_pose + i].pose.position.x
+@@ -452,8 +453,9 @@
+ 				atan2(
+ 					pathMsg.poses[current_pose + i + 2].pose.position.y - pathMsg.poses[current_pose + i + 1].pose.position.y ,
+ 					pathMsg.poses[current_pose + i + 2].pose.position.x - pathMsg.poses[current_pose + i + 1].pose.position.x
+-				)
+-			);
++				),
++				2.0 * M_PI
++			));
+ 		}
+ 	
+ 		RCLCPP_DEBUG(

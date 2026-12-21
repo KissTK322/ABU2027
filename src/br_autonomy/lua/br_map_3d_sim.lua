@@ -43,7 +43,8 @@ TRAJECTORY_BUILDER_3D.num_accumulated_range_data = 1
 TRAJECTORY_BUILDER_3D.submaps.num_range_data = 15
 TRAJECTORY_BUILDER_3D.submaps.low_resolution = 0.2
 TRAJECTORY_BUILDER_3D.min_range = 0.3
-TRAJECTORY_BUILDER_3D.max_range = 30.0
+-- 15 m: far points of the sparse sim field are noise, no far junk cells
+TRAJECTORY_BUILDER_3D.max_range = 15.0
 
 TRAJECTORY_BUILDER_3D.use_online_correlative_scan_matching = false
 

@@ -3,7 +3,7 @@
 C++ replacement of the `irob_trajectory_maker` python node (E12 iRob_bot_ros2). It takes the waypoint list from the
 behavior tree, interpolates it to a dense path (`points_per_meter`) and publishes it for `iRob_maneuv3r_tracker`.
 Drop-in compatible: same topics, same parameter names, same interpolation (`round(dist * ppm) + 2` points per segment,
-yaw unwrapped, joints duplicated). The only difference is the default `smooth: false`, so the waypoints stay exactly
+yaw unwrapped). The differences: `dedupe` (joints once) and the default `smooth: false`, so the waypoints stay exactly
 on the cell centres. The math is in `include/br_traj/interpolate.hpp` (no ROS, gtest).
 
 Build :
@@ -27,6 +27,9 @@ ros2 launch br_traj br_traj.launch.xml
 - ```smooth``` CCMA style smoothing of x/y. Default ```false``` (the python node defaults to true).
 - ```ccma_w_ma``` moving average half width in samples. Default 300.
 - ```ccma_w_cc``` curvature correction width in samples. Default 3.
+- ```dedupe``` drop the repeated joint point of each segment so a waypoint is on the path once. Default ```true```. The python node keeps the duplicates (a zero step looks like a full turn to the tracker, see `docs/localization_howto.md` 9 and 11).
+- ```grid_check``` with ```smooth``` on: the smoothed points are checked against the tier grids (```grid/ground```, ```grid/L1```, ```grid/L2``` from the planner), points that leave free cells or get closer to blocked cells than min(raw clearance, footprint radius) stay on the raw path, ```grid_taper``` (10) samples blend back. No grid received: no smoothing. Default ```true```.
+- ```clear_radius``` footprint radius for that check, default -1 = read ```robot_radius + safety_margin``` from ```br_core/config/grid_params.yaml``` (```grid_params_file``` to name another file).
 - ```points_per_meter``` default 20 (int or double).
 - ```frame_id``` frame of the output path. Default ```map```.
 

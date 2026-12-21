@@ -1,7 +1,7 @@
 # br_gz
 
 Gazebo Harmonic (gz sim 8, ROS 2 Jazzy vendor packages) simulation of the ABU Robocon 2027 field with the Builder Robot.
-World with the field mesh, a box robot W x W x 0.4 m driven by cmd_vel (holonomic), IMU, camera and a lidar in two modes:
+World with the field mesh, the BR visual mesh (or the old box) driven by cmd_vel (holonomic), IMU, camera and a lidar in two modes:
 `2d` (LaserScan, like the E12 sim) or `3d` (16 beams, WLR-722Z like, PointCloud2).
 Plan: `docs/tasks_gz.md`, `docs/design_gz_drive_carto.md` (phase A viewer and phase B real drive are done, phase C Cartographer not yet).
 
@@ -14,7 +14,7 @@ Run :
 ros2 launch br_gz br_gz.launch.xml lidar_mode:=2d team:=blue zone:=B gui:=false rviz:=true
 ```
 Launch arguments: `lidar_mode` 2d|3d, `lidar_tilt` (rad, 0 upright, + nose down), `team` blue|red, `zone` A|B|R (start_A, start_B, L1_retry on L1), `gui` (also open the gz GUI, default false),
-`rviz`, `camera` (true, false = no camera sensor), `footprint_width` (0.70, same as `grid_params.yaml` of br_core), `base_link_height` (0.50), `software_render`
+`env` (field, diamond_hall or diamond_hall_noceil, see Diamond Hall below), `field_pos`, `rviz`, `camera` (true, false = no camera sensor), `footprint_width` (0.70, same as `grid_params.yaml` of br_core), `base_link_height` (0.50), `body_mesh` (true by default; false uses the old box visual), `software_render`
 (true), `static_map_odom` (true), `camera_params`, `world`.
 
 Test :
@@ -45,7 +45,7 @@ the scan are not empty. It waits until 2000 MB of RAM are free first.
 
 ## Related ROS topics
 ### Published topics (bridge, `config/bridge*.yaml`)
-- `/clock` `/odom` (nav_msgs/Odometry, 50 Hz) `/tf` (odom -> base_link) `/imu` (50 Hz, made by `br_gz_imu` from the gz odometry, the gz sensor is `/imu_gz`)
+- `/clock` `/odom` (nav_msgs/Odometry, 50 Hz) `/tf` (odom -> base_link) `/imu` (200 Hz like the WLR-722Z, made by `br_gz_imu` from the 250 Hz gz odometry `/odom_fast`, the gz sensor is `/imu_gz`)
 - `/scan` (2d, LaserScan 10 Hz, frame lidar_link) or `/cloud` (3d, PointCloud2 5 Hz, 16 x 600 points, frame lidar_link)
 - `/image_raw` (640 x 360, 10 Hz) `/camera_info` (frame camera_optical_frame)
 - `/robot_description` and the static TF of the robot from robot_state_publisher
@@ -55,9 +55,11 @@ the scan are not empty. It waits until 2000 MB of RAM are free first.
 ## Files
 - `worlds/abu_2027.sdf` world (physics, systems, floor, field, blocks)
 - `models/abu2027` field mesh, `models/earth_red`, `earth_blue`, `sky_block`, `mustika`, `carry_earth_red`, `carry_earth_blue`, `carry_sky`, `config/gui.config` gz GUI
-- `urdf/br.urdf.xacro` robot (args `footprint_width`, `body_height`, `base_link_height`, `lidar_mode`, `camera_params`), `urdf/field.urdf` field mesh for RViz
+- `urdf/br.urdf.xacro` robot (args `footprint_width`, `body_height`, `base_link_height`, `lidar_mode`, `camera_params`, `body_mesh`), `urdf/field.urdf` field mesh for RViz
+- `meshes/br_body.obj` and `br_body.mtl` are the visual-only BR CAD exported from the user's Google Drive `ABU 2027/br_body_approx.dae`. The OBJ keeps the 12 part materials and 18,540 triangles; its size is about 0.60 x 0.60 x 0.90 m. The mesh visual is rotated to restore the original Z-up orientation. Set `body_mesh:=false` to switch back to the original box. The mesh changes only the chassis visual; collisions, inertials, links, joints and sensor poses stay as before. The CAD dimensions are not a verified measurement of the built robot.
 - `config/bridge.yaml` common bridge, `bridge_2d.yaml`, `bridge_3d.yaml` lidar topic
 - `config/camera.yaml` camera, `config/spawn.yaml` start poses (from `br_core/config/field_2027.yaml`)
+- `config/hall_diamond.yaml` Diamond Hall sizes, `src/br_gz_hall.cpp`, `src/br_gz_hall_gen.cpp` world generator, `include/br_gz/br_gz_hall.hpp`
 - `launch/br_gz.launch.xml`, `rviz/br_gz.rviz` (robot, field, scan, cloud, camera, TF, `/br/poses`)
 
 ## Measured on this PC (6 GB, 8 cores, software rendering, headless, 30 s)
@@ -69,7 +71,34 @@ gz sim server only (bridge, RViz and the test tools not counted), pidstat 1 s x 
 | 3d (16 x 360, 10 Hz, old fan) | 137 % of one core | 640 MB | 0.97 |
 
 Most of the CPU is the camera (software rendering): with 320 x 180 the 2d mode needs 71 %. The ros side rates seen with
-`ros2 topic hz`: scan or cloud 9.8 Hz, imu 50 Hz, odom 50 Hz.
+`ros2 topic hz` (wall clock, real time factor 0.97 to 0.99): scan or cloud 9.8 Hz (3d 4.9 Hz), imu 195 Hz (200 Hz in sim time), odom 49 Hz.
+
+## Diamond Hall (`env:=diamond_hall`)
+The ABU 2027 field inside a model of the Zeer Rangsit Diamond Hall (event hall, about 2,200 m2), to test the 3D localization with a big room
+round the field (far walls, a 7 m ceiling with a truss and light rig, a stage, barriers, judge tables, standing people). `env:=field` (default) is the field world as before.
+```
+ros2 launch br_gz br_drive_gz.launch.xml env:=diamond_hall field_pos:=near_stage lidar_mode:=3d
+ros2 launch br_gz br_map_gz.launch.xml env:=diamond_hall field_pos:=centre
+```
+`env` and `field_pos` (centre, near_stage, near_wall, corner) are arguments of `br_gz`, `br_drive_gz` and `br_map_gz` launch files (`br_match_gz` only has the field).
+- All sizes are in ONE file, `config/hall_diamond.yaml`: hall 55 x 40 m, ceiling 7 m, truss and lights at 6.2 m, stage 12 x 6 x 1 m on the short side at -x, optional columns (none),
+  barriers 1.1 m high 2 m outside the field wall, two judge tables, 20 people (cylinders 1.7 m high, 1 or 2 rows behind the barrier), and the field centre of every `field_pos`.
+  The values are guesses until we have photos and a measurement of the real hall.
+- `br_gz_hall_gen` (C++, yaml-cpp) makes the world at every launch: it copies `worlds/abu_2027.sdf` (not changed) and adds one static model `diamond_hall`
+  (written to `~/.ros/br_gz/world_hall_<field_pos>.sdf`, no rebuild needed after a change of the yaml with `--symlink-install`). The field stays at the world origin and the hall is shifted
+  by minus the field position, so the field frame, the spawn poses, the start pose of Cartographer and `br_gz_terrain` keep their numbers and the maps stay in the field frame.
+- Static visuals only (no collision, no physics, people do not move): the lidar sees them, the robot does not collide with them (the barriers are 2 m outside the field wall). The floor
+  and walls of the field world still give the physics, the hall floor is 1 cm under the field floor. A person outside the hall or on the stage is left out (a preset near a wall).
+- The default map of the launch files follows from the pair: `maps/abu2027_sim_3d_U2.pbstream` for `field`, `maps/abu2027_sim_3d_hall_<field_pos>.pbstream` for `diamond_hall`, `maps/abu2027_sim_3d_hall_noceil_<field_pos>.pbstream` for `diamond_hall_noceil`.
+  The web Launch page picks the environment and the field position and passes the matching map (a missing map is refused with a message).
+- The 3D lidar is the same (16 x 600, 5 Hz, max range 30 m). The mapping Lua cuts at 15 m, so the far walls are seen only by the upper beams that hit the ceiling and the truss.
+
+## IMU rate (200 Hz)
+The real WLR-722Z IMU is 200 Hz. `/imu` of the sim came at about 50 Hz because `br_gz_imu` makes it from `/odom` (gz OdometryPublisher at `odom_publish_frequency` 50), not from the gz sensor
+(whose spikes at the z and pitch teleports of `br_gz_terrain` are the reason, see above). The gz IMU sensor (`update_rate` now 200 in `br.urdf.xacro`, was 100) is only `/imu_gz`.
+The OdometryPublisher checks its period once per physics step (0.004 s, 250 Hz), so a setting of 200 gives 125 Hz (measured 122 Hz). So there is a second publisher, `/model/br/odometry_fast`
+at 250 Hz (every step, bridged as `/odom_fast`), and `br_gz_imu` (param `rate` 200, `odom_topic` `/odom_fast`) puts one message at every multiple of 5 ms with linear
+interpolation of the low passed rate and force. `/odom` and `/odom_wheel` stay 50 Hz. The rates are in `docs/localization_howto.md` section 10.
 
 ## Known limits
 - Camera: gz publishes 640 x 360 at 9.7 Hz (97 messages in 10 s), but `ros2 topic hz` (Python subscriber, 0.7 MB images)
@@ -162,7 +191,7 @@ the gz ground truth. Everything runs on the sim clock (`use_sim_time`, `/clock` 
 Design: `ws/docs/design_gz_drive_carto.md`. Blue only (the sim map starts at the blue start_B pose).
 - **Map the field**: `ros2 launch br_gz br_map_gz.launch.xml` (about 8 minutes, 2000 MB RAM free). The tracker chain drives `scripts/br_map_route.sh`
   (ground lap, ramp, L1 loop, L2 climb and loop, back down), `cartographer_node` maps with `br_autonomy/lua/br_map_3d_sim.lua`, at the end
-  `/finish_trajectory` and `/write_state` write `~/br_stack/maps/abu2027_sim_3d_U.pbstream` (8 MB). The tracker uses the gz truth (static `map -> odom`), Cartographer
+  `/finish_trajectory` and `/write_state` write `~/br_stack/maps/abu2027_sim_3d_U2.pbstream` (8 MB). The tracker uses the gz truth (static `map -> odom`), Cartographer
   publishes on `/tf_carto` and uses the gz odometry as wheel odometry, so the map is close to the truth. Without the odometry and with Cartographer in the drive loop the
   robot got lost on the ramp (est 0.3 to 1 m ahead of the truth) and the map was warped.
 - **Localize**: `br_drive_gz.launch.xml pose_source:=cartographer lidar_mode:=3d` (the web profile `carto_gz`, launcher mode `carto_gz`). `br_localize_3d_sim.lua`
@@ -212,3 +241,33 @@ limit there, change `cloud_floor_keep` / the node param if the floor must be thi
 
 The localize test (`test/localize_test.sh`) is skipped (exit 77) until the map is remade with the new fan
 (`BR_SIM_MAP_REMADE=1` runs it).
+
+## Lidar like the real driver (`lidar_driver_like`, `lidar_skew`, `lidar_delay`)
+gz casts all 9600 rays at one instant and gives that stamp. The real E12 driver (`wlr_ros2.cpp`) sends the points packet by packet (600 packets of 16 rings),
+and stamps the scan with `now()` after the last packet. `br_drive_gz` / `br_gz` args (default off, same as before):
+- `lidar_driver_like:=true`: `br_gz_cloud_filter` puts the points in packet order (600 columns, clockwise from +pi, 16 rings each) and stamps the cloud
+  with the scan end + `lidar_delay` (0.01 s, a guess). It waits for the sim odometry (`/odom`, gz truth) to reach that stamp before it publishes.
+- `lidar_skew:=true` (needs driver_like): packet k is seen from the truth pose at `end - (599 - k) * 0.2 / 600`. The gz point at the azimuth the world has from
+  the end pose is moved to that pose, so the scan is skewed by the robot motion as the real one is. The azimuth of every moved point is the azimuth of its packet.
+- `deskew:=true` (`br_drive_gz`): starts `br_deskew` (package `br_deskew`) on `/cloud` with the wheel odometry, Cartographer reads `/cloud_deskew`. It sets
+  driver_like and skew too (deskew of a cloud that is not skewed makes it worse).
+Results: `docs/localization_howto.md` section 8.
+
+## Diamond Hall without ceiling (`env:=diamond_hall_noceil`)
+`config/hall_diamond_noceil.yaml` is `hall_diamond.yaml` with the ceiling at 25 m (out of lidar reach) and no truss or lights, selected by `env:=diamond_hall_noceil` in `br_gz`, `br_drive_gz` and `br_map_gz`
+(`hall_config:=<yaml>` overrides the file, empty = the yaml of the env). A flat ceiling in lidar reach collapses the Cartographer map (`docs/localization_howto.md` 10.4).
+Map name `maps/abu2027_sim_3d_hall_noceil_<field_pos>.pbstream`, only `centre` exists yet (the Launch page shows Map not found for the others).
+The real hall has no barrier round the field, so `barrier.enabled` is false in both hall yamls (the people still stand on its ring). Building `columns` (0.8 m, 9 m grid, none within 3 m of the field wall) are an option, `enabled: false` until the real hall is checked; size and spacing are guesses until photos.
+The 3-run numbers in `docs/localization_howto.md` 10.4 were made WITH the yellow barrier. That map is kept as `results/sim_runs/abu2027_sim_3d_hall_centre_noceil_barrier.pbstream`.
+New map `maps/abu2027_sim_3d_hall_noceil_centre.pbstream` (no barrier, no ceiling in reach, people on, columns off; copy in `results/sim_runs/..._noceil_nobarrier.pbstream`).
+Localization, same settings as 10.4 (observe, full route, 1.0 m/s, mecanum_a, wheel odometry, old Lua), xy error mean / max in m, csv `results/sim_runs/pose_hall_noceil_nobarrier_run1..3.csv`:
+
+| run | ground | ramp | L1 |
+|---|---|---|---|
+| 1 | 0.205 / 0.375 | 0.335 / 0.360 | 0.227 / 0.392 |
+| 2 | 0.153 / 0.336 | 0.264 / 0.295 | 0.175 / 0.320 |
+| 3 | 0.203 / 0.432 | 0.270 / 0.291 | 0.128 / 0.301 |
+| mean | 0.187 / 0.381 | 0.290 / 0.315 | 0.177 / 0.338 |
+| barrier map, mean (10.4, 3 runs) | 0.123 | 0.119 | 0.137 |
+
+Without the barrier the error is larger (ramp 0.29 against 0.12 m): the barrier gave the lidar close geometry round the field.

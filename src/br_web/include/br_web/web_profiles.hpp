@@ -58,6 +58,14 @@ class WebProfiles{
 		bool web_setMaxTier(const std::string &tier);
 		std::string web_maxTier() const;
 
+		// Gazebo environment for the next start of a profile with sim_env:
+		// field or diamond_hall and the field position in the hall.
+		// {sim_env_args} = "env:=X field_pos:=Y", {sim_pbstream} = map of that pair
+		bool web_setSimEnv(const std::string &env, const std::string &fieldPos);
+		std::string web_simEnv() const;
+		std::string web_simFieldPos() const;
+		std::string web_simMapPath() const;			// full path of the map of the current pair
+
 	private:
 		struct tRun{
 			eWebState state = eWebState::Stopped;
@@ -84,6 +92,8 @@ class WebProfiles{
 		std::map<std::string, tRun> mRuns;
 		mutable std::mutex mtxTier;
 		std::string sMaxTier;
+		std::string sSimEnv;
+		std::string sSimFieldPos;
 };
 
 #endif

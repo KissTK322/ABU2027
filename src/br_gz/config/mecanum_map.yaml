@@ -1,0 +1,26 @@
+# Mecanum drive model A of br_gz_mecanum, half speed for the mapping run (br_map_gz), copy of mecanum_a.yaml
+br_gz_mecanum:
+  ros__parameters:
+    # Per axis speed limits
+    vmax_x: 0.5        # m/s, placeholder, real robot value not known yet
+    vmax_y: 0.35       # m/s, placeholder, real robot value not known yet
+    wmax: 2.0          # rad/s, placeholder, real robot value not known yet
+    # Wheel saturation |vx| + |vy| + k_wheel * |wz| <= vmax_x, k = Lx + Ly
+    k_wheel: 0.70      # m, from the 0.70 m footprint, placeholder, real robot value not known yet
+    # Acceleration limits
+    ax_max: 1.0        # m/s^2, placeholder, real robot value not known yet
+    ay_max: 1.0        # m/s^2, placeholder, real robot value not known yet
+    aw_max: 3.0        # rad/s^2, placeholder, real robot value not known yet
+    # Sideways slip, commanded vy times this
+    slip_vy: 0.9       # placeholder, real robot value not known yet
+    # Noise on the command, standard deviation, 0 is off
+    noise_v: 0.0       # m/s, placeholder, real robot value not known yet
+    noise_w: 0.0       # rad/s, placeholder, real robot value not known yet
+    # Wheel odometry (odom_wheel), scale errors and yaw drift
+    odom_scale_x: 1.0   # placeholder, real robot value not known yet
+    odom_scale_y: 0.9   # placeholder, real robot value not known yet
+    odom_scale_w: 1.0   # placeholder, real robot value not known yet
+    odom_yaw_drift: 0.002  # rad/s, placeholder, real robot value not known yet
+    # Command older than this is zero
+    cmd_timeout: 0.5   # s
+    rate: 50.0         # Hz

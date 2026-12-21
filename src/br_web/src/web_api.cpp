@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <vector>
 
 // JSON
@@ -68,12 +69,27 @@ bool WebApi::web_authorize(const tWebRequest &req, std::string &why){
 	return auth.web_check(req.sIp, pin, why);
 }
 
+// Gazebo environment of the next start: env, field position and the map of that pair
+static json web_simEnvJson(const tWebConfig &cfg, const WebProfiles &profiles){
+	const std::string map = profiles.web_simMapPath();
+	return {
+		{"env", profiles.web_simEnv()},
+		{"field_pos", profiles.web_simFieldPos()},
+		{"envs", json::array({"field", "diamond_hall", "diamond_hall_noceil"})},
+		{"field_positions", cfg.vSimFieldPos},
+		{"map", map},
+		{"map_exists", std::filesystem::exists(map)}
+	};
+}
+
 std::string WebApi::configJson() const{
 	json j;
 	j["http_port"] = cfg.i32HttpPort;
 	j["match_mode"] = cfg.bMatchMode;
 	j["team"] = cfg.sTeam;
 	j["max_tier"] = profiles.web_maxTier();
+	j["video_port"] = cfg.i32VideoPort;
+	j["sim_env"] = web_simEnvJson(cfg, profiles);
 	j["status_period_ms"] = cfg.i32StatusPeriodMs;
 	j["drive"] = {{"max_v", cfg.f64DriveMaxV}, {"max_w", cfg.f64DriveMaxW}};
 	j["profiles"] = json::array();
@@ -84,7 +100,10 @@ std::string WebApi::configJson() const{
 			{"description", p.sDescription},
 			{"hidden", p.bHidden},
 			{"requires", p.vRequires},
-			{"conflicts", p.vConflicts}
+			{"conflicts", p.vConflicts},
+			{"sim", p.bSim},
+			{"sim_env", p.bSimEnv},
+			{"needs_map", p.bNeedsMap}
 		});
 	}
 	return j.dump();
@@ -304,6 +323,23 @@ tWebResponse WebApi::web_handle(const tWebRequest &req){
 			return error(400, "max_tier must be L1 or L2");
 		}
 		return reply(200, json{{"ok", true}, {"max_tier", profiles.web_maxTier()}, {"applies_to", "next start"}}.dump());
+	}
+	if(post && parts.size() == 2 && parts[0] == "config" && parts[1] == "sim_env"){
+		// Gazebo environment and field position, used at the next start of a Gazebo mode
+		json body = json::parse(req.sBody.empty() ? "{}" : req.sBody, nullptr, false);
+		if(body.is_discarded() || !body.is_object()){
+			return error(400, "bad json");
+		}
+		const json &have = body;
+		const std::string env = have.contains("env") && have["env"].is_string() ? have["env"].get<std::string>() : profiles.web_simEnv();
+		const std::string pos = have.contains("field_pos") && have["field_pos"].is_string() ? have["field_pos"].get<std::string>() : profiles.web_simFieldPos();
+		if(!profiles.web_setSimEnv(env, pos)){
+			return error(400, "env must be field, diamond_hall or diamond_hall_noceil and field_pos one of the sim_field_positions of web.yaml");
+		}
+		json out = web_simEnvJson(cfg, profiles);
+		out["ok"] = true;
+		out["applies_to"] = "next start";
+		return reply(200, out.dump());
 	}
 	if(get && parts.size() == 1 && parts[0] == "config"){
 		return reply(200, configJson());

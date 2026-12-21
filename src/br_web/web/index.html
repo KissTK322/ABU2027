@@ -57,6 +57,17 @@
           </div>
         </div>
       </div>
+      <div class="card tier-card" id="env-card" hidden>
+        <div class="row-between">
+          <div><b>Gazebo environment</b> <span class="muted small" id="env-note"></span></div>
+          <div class="seg" role="group" aria-label="Environment" id="env-env"></div>
+        </div>
+        <div class="row-between" id="env-pos-row">
+          <div class="muted small">Field position in the hall</div>
+          <div class="seg" role="group" aria-label="Field position" id="env-pos"></div>
+        </div>
+        <div class="small" id="env-map"></div>
+      </div>
       <div class="cards" id="profile-cards"></div>
     </section>
 
@@ -104,6 +115,16 @@
           <textarea id="m-fact" rows="2" spellcheck="false" placeholder="spot: {id: L1_sh_S, height: 1, layer_type: [1,0,0]}"></textarea>
           <button class="btn" type="submit">Send fact</button>
         </form>
+      </div>
+      <div class="card">
+        <div class="match-buttons">
+          <input id="m-cam-topic" type="text" value="/image_raw" spellcheck="false" autocapitalize="off" aria-label="Camera topic">
+          <button class="btn" id="m-cam-toggle">Show</button>
+        </div>
+        <div class="cam-box">
+          <img id="m-cam-img" alt="Camera" hidden>
+          <p class="small muted" id="m-cam-msg"></p>
+        </div>
       </div>
     </section>
     <section class="page" id="page-sim" hidden>

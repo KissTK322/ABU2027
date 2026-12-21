@@ -22,7 +22,17 @@
 	<arg name="base_link_height" default="0.5"/>
 	<!-- br: same path as irob, less CPU, no patch needed (docs/trajectory_choice.md) -->
 	<arg name="traj_impl" default="br"/>
+	<!-- br_traj smoothing, off by default (docs/localization_howto.md 11). Env BR_TRAJ_SMOOTH=true turns it on,
+		w_ma 30 keeps straight runs on the cell centres and rounds the corners by about 0.04 m -->
+	<arg name="traj_smooth" default="$(env BR_TRAJ_SMOOTH false)"/>
+	<arg name="traj_w_ma" default="30"/>
 	<arg name="params_file" default="$(find-pkg-share br_autonomy)/params/br_autonomy.yaml"/>
+	<!-- deskew true: br_deskew moves the lidar points to the scan end with the odometry, the localization
+		reads /cloud_deskew. Default false until it is tested on the robot (docs/localization_howto.md 8).
+		The driver publishes /cloud, deskew_odom_topic is the wheel odometry or the EKF output -->
+	<arg name="deskew" default="false"/>
+	<arg name="deskew_odom_topic" default="odom"/>
+	<arg name="deskew_latency" default="0.01"/>
 
 	<group>
 		<push-ros-namespace namespace="br"/>
@@ -38,7 +48,8 @@
 		</node>
 
 		<node if="$(eval '&quot;$(var traj_impl)&quot; == &quot;br&quot;')" pkg="br_traj" exec="br_traj" name="br_traj" output="screen">
-			<param name="smooth" value="false"/>
+			<param name="smooth" value="$(var traj_smooth)"/>
+			<param name="ccma_w_ma" value="$(var traj_w_ma)"/>
 			<param name="frame_id" value="map"/>
 		</node>
 		<node if="$(eval '&quot;$(var traj_impl)&quot; == &quot;irob&quot;')" pkg="irob_trajectory_maker" exec="irob_trajectory_maker.py" name="irob_trajectory_maker" output="screen">
@@ -52,7 +63,14 @@
 		</node>
 	</group>
 
+	<node if="$(var deskew)" pkg="br_deskew" exec="br_deskew" name="br_deskew" output="screen">
+		<param from="$(find-pkg-share br_deskew)/params/br_deskew.yaml"/>
+		<param name="odom_topic" value="$(var deskew_odom_topic)"/>
+		<param name="latency" value="$(var deskew_latency)"/>
+	</node>
+
 	<include if="$(var with_localization)" file="$(find-pkg-share br_autonomy)/launch/br_localization.launch.xml">
 		<arg name="pbstream" value="$(var pbstream)"/>
+		<arg name="points_topic" value="$(eval '&quot;cloud_deskew&quot; if &quot;$(var deskew)&quot; == &quot;true&quot; else &quot;cloud&quot;')"/>
 	</include>
 </launch>

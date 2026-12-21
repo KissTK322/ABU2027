@@ -12,6 +12,7 @@
 	<arg name="gui" default="true"/>
 	<arg name="rviz" default="false"/>
 	<arg name="software_render" default="true"/>
+	<arg name="body_mesh" default="true"/>
 	<arg name="time_scale" default="1.0"/>
 	<arg name="t_end" default="180.0"/>
 	<arg name="start_delay" default="20.0"/>
@@ -35,6 +36,7 @@
 		<arg name="gui" value="$(var gui)"/>
 		<arg name="rviz" value="false"/>
 		<arg name="software_render" value="$(var software_render)"/>
+		<arg name="body_mesh" value="$(var body_mesh)"/>
 		<arg name="static_map_odom" value="false"/>
 	</include>
 

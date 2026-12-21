@@ -20,6 +20,14 @@ was pushed to the E12 repos.
    interface threads replaced by `poll()`, one TransformBroadcaster instead of one per callback, odometry with the
    measured dt (the fixed 20 ms made odometry about 2x on the 100 Hz ETH interface), trajectory server prevX/prevY
    update and duplicate yaml key, CMake build flags.
+6. **Tracker angle cost has no wrap (`irob_maneuv3r`, `iRob_maneuv3r_tracker.cpp` about line 446).** The speed cap sums
+   `abs(atan2(a) - atan2(b))` of the headings of neighbouring path steps. Across +-pi (heading west) the difference is
+   up to 2 pi instead of the small turn, e.g. west to south counts 4.71 rad and not 1.57 rad, the cap falls to
+   `walk_min_vel` (0.1 m/s) for the 15 points before such a turn. Fix: `fabs(remainder(a - b, 2.0 * M_PI))`, patch
+   `irob_tracker_angle_wrap.patch` (local copy only, nothing committed). A path with a repeated point (zero step,
+   `atan2(0, 0) = 0`) has the same effect, our `br_traj` now drops those (`dedupe`). With CCMA smoothing on (your
+   trajectory maker default) the repeated points do not show, but the missing wrap still does when the heading is
+   near +-pi.
 
 ## cartographer_e12
 
