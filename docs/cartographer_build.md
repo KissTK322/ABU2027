@@ -68,6 +68,41 @@ In `imu_based_pose_extrapolator.cc` the line `initial_robot_pose.transform.Rotat
 `transform::Rigid3::Rotation` is a static factory that returns a new transform (`cartographer/transform/rigid_transform.h`, lines
 129-135), so the result is discarded and the Lua initial pose is still passed on unchanged. The fork was not edited.
 
+## Humble build (Ubuntu 22.04, WSL2)
+Status: BUILT on Ubuntu 22.04.5 (WSL2), ROS 2 Humble, i7-9750H, 8 CPU and 10 GB RAM given to WSL. Location: `~/br_stack/carto_ws`.
+The Jazzy script and sysroot above are not used here: 22.04 has every dev package in apt (Ceres 2.0.0, abseil 20210324,
+Lua 5.2/5.3, Cairo), so the normal rosdep + colcon flow works.
+
+### Reproduce
+```
+source /opt/ros/humble/setup.bash
+cd ~/br_stack/carto_ws
+rosdep install --from-paths src --ignore-src -r -y     # adds python3-sphinx, liblua5.2-dev
+git -C src/cartographer_ros apply ~/br_stack/ABU2027/docs/patches/cartographer_ros_humble.patch
+colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
+source install/setup.bash
+```
+`--ignore-src` keeps rosdep from installing the apt `cartographer`; the fork in `src/cartographer_e12` is used.
+
+### Revisions
+- Fork `src/cartographer_e12`: branch `ros2`, commit `945c824` (not modified).
+- cartographer_ros: https://github.com/ros2/cartographer_ros, branch `ros2`, commit `743345256b43a7fd95765d40c7332b6f31ab66bb`
+  (2.0.9003, same as the Jazzy build; there is no `humble` branch). It compiles on Humble as is.
+
+### Patch (`docs/patches/cartographer_ros_humble.patch`, `cartographer_ros/CMakeLists.txt` only)
+1. Same as `cartographer_ros_jazzy.patch`: `offline_node.cpp` moves out of `libcartographer_ros` into `cartographer_offline_node`.
+   Without it `cartographer_node` aborts at start: "flag 'collect_metrics' was defined more than once".
+2. Humble only: `cartographer_offline_node` also needs `PRE_JAZZY_SERIALIZED_BAG_MSG_FIELD_NAME`. Upstream sets it only on the
+   library and `cartographer_rosbag_validate`; after step 1 the offline node fails with
+   "'SerializedBagMessage' has no member named 'recv_timestamp'" (Humble rosbag2 uses `time_stamp`).
+   The `ceres22` patch is not needed on 22.04 (Ceres 2.0).
+
+### Verified (2026-12-22)
+- Full build: `Summary: 4 packages finished [6min 46s]` (cartographer 4m14s, cartographer_ros_msgs 43 s, cartographer_ros 1m44s,
+  cartographer_rviz 48 s), max RSS 2.3 GB, default parallel workers, no warnings in stderr.
+- `cartographer_node --help` and `cartographer_offline_node --help` print the flags, no duplicate flag error.
+  `cartographer_node` with `backpack_2d.lua` stays up until stopped.
+
 ## pbstream notes
 - `robotclub_playground2026/map/abu2027_map.pbstream` is 2D: 4 trajectories (1409/239/200/270 nodes), 100 `submap_2d`, 0 `submap_3d`
   (`cartographer_pbstream info`). Loading it with `br_localize_3d.lua`: node aborts right after `Loading saved state`:
