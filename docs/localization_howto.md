@@ -455,3 +455,27 @@ The `ros2 topic echo` recorders of run ab died at start (started before the daem
 Result B: the crawl is gone, the path to L1 is 7 to 8 s faster and no stretch of slow speed is left. In run `ab` the first goal then ended as before (`Goal reached`, tier L1 at 26.3 s), the later `motion failed, re-planning to transfer` at 110 s, `FAIL: NavigateToPoi(transfer)` at 116 s and score 210 are the same kind of loss as in section 9.2.
 Run `abc` (smoothing on, 206 of 307 points of the first path kept on the raw path by the grid check): the robot drove up the ramp, but the tracker never printed `Goal reached` for the EnterL1 path. The truth stopped at x 3.08, y -1.11 (estimate x 3.15, y -1.29), next to the end of the ramp rail, as in 9.2. The BT never changed the tier to L1, so every later route failed with "start pose has no traversable cell on tier ground" (30 points). This is the score 30 stall that was not seen in 6 runs of section 9. One run each is not enough to say that smoothing causes it: the path end is the same point as without smoothing, and the arrival was earlier and from a slightly different angle. Not repeated (usage budget).
 So: A and B are an improvement and stay on. C stays off by default (the test did not say otherwise). Open: why the tier change needs the tracker `done` while the robot is held at the rail (9.2), and a repeat of C.
+
+## 12. Real robot bag lift1: mapping and localization tuning (lidar + IMU, no odometry)
+Data: `~/br_stack/bags_real/2026-11-21_lift1` (343 s, /cloud 5 Hz, /imu ~196 Hz, no /odom, no /tf; room about
+20 x 15 m, flat ceiling about 3 m). Full logs: `~/br_stack/bags_real/README.md`, `tuning/results.md`, `tuning/results_round2.md`.
+- Mapping: the seniors' Lua gives a clean map (11 submaps, straight walls, closed loop, 146-156 MB); ours without
+  odometry drifts (61 submaps, two parallel tracks, z -3.5..7 m). Same result on Humble (new PC) as on Jazzy.
+- Metrics from /tracked_pose (25 Hz): z range (robot is on a flat floor, so z should stay constant), steps > 0.5 m,
+  along/cross-track parts of the jumps, revisit distance. Localization test without data reuse: frozen map from the
+  first half of the bag, localize the second half from the first-half end pose.
+- Jumps of 0.5-1 m remain in every setting, always at the same two turning spots, mostly along the track: scan
+  matching slides along long walls when nothing constrains the motion (no odometry). Raising min_score (0.48 -> 0.80)
+  only hides the corrections (z range grows), so min_score stays 0.48.
+- One-change trials: use_imu_based true (z drifts to 8.8 m) and translation_weight 20 (a 9.4 m jump) are worse;
+  online correlative matching shows fewer jumps only because it falls behind (30 % fewer poses, 2x CPU);
+  rotation_weight 50 -> 10 is a small gain (jumps 1, 1, 2 in 3 runs vs 1, 2, 3 for the base; z range the same, 0.4-0.7 m),
+  kept in `br_autonomy/lua/br_localize_3d_senior.lua`, provisional.
+- z range 0.4-0.7 m on a flat floor: the tier decision must not trust Cartographer z alone on the real robot.
+- 2 cores (taskset): keeps up (pose lag about 0 s), CPU mean 25 %, peak 141 % of one core.
+- Start pose error: 0.3 m / 10 deg and 0.6 m / 20 deg converge back (final error 0.18 / 0.12 m); 1.0 m / 30 deg ends
+  0.7 m off. Place the robot within about 0.5 m / 20 deg of the start pose.
+- IMU: seniors use all 200 Hz; `br_localize_3d.lua` now uses imu_sampling_ratio 1.0 (the 0.5 trial gave no output,
+  not analysed).
+- Conclusion: tuning alone gives little; odometry (wheel /odom, better dead wheels, see docs/odometry_experiment.md)
+  is the real fix. Next bag from the robot should include /odom and /tf.

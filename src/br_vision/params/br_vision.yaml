@@ -16,22 +16,30 @@ br_vision:
         # Empty: the field file of br_core
         field_file: ""
 
+        # Optional fixed camera-image ROI [x, y, width, height] for a held Sky Block.
+        # Set to non-zero values after measuring the gripper view. Disabled by default.
+        held_sky_roi: [0, 0, 0, 0]
+        # true when the left half of the ROI maps to the face that will point upward.
+        held_sky_left_half_is_up: true
+
         # Camera mount on base_link, xyz in m, rpy in rad
         # this is a guess, check on the robot (the tower tops are 0.9 m above the floor)
         mount_xyz: [0.15, 0.0, 0.65]   # placeholder, real robot value not known yet (1.15 m above the floor)
         mount_rpy: [0.0, 0.5236, 0.0]   # placeholder, real robot value not known yet (30 deg down)
 
-        # Colour (OpenCV hue 0..179)
+        # HSV thresholds; hue is stable under brightness changes, tune with real block samples.
+        # OpenCV hue is 0..179. Red wraps through 0, so both ends are used.
         red_h_max: 10
         red_h_min2: 170
         blue_h_min: 100
         blue_h_max: 130
         s_min: 90
         v_min: 40
-        min_pixels: 20
-        min_frac: 0.25
-        other_ratio: 0.25
-        shrink: 0.8
+        min_pixels: 20       # Minimum matching pixels in the checked polygon
+        min_frac: 0.25       # Minimum fraction of polygon pixels matching a colour
+        other_ratio: 0.25    # Reject when the other colour is more than this fraction
+        shrink: 0.8          # Ignore blurred edges by shrinking the polygon
+        min_top_clearance: 0.02 # Camera must be above the tower top by this many metres
 
         # Transfer Area
         min_blob_px: 40

@@ -28,6 +28,17 @@ struct SkyTopResult{
 	std::array<cv::Point2f, 4> poly;
 };
 
+// A held Sky block is seen as two adjacent coloured faces in an image ROI.
+struct HeldSkyResult{
+	Colour left = Colour::Unknown;
+	Colour right = Colour::Unknown;
+	Colour top_for_red = Colour::Unknown;
+	Colour top_for_blue = Colour::Unknown;
+	bool rotate_for_red = false;
+	bool rotate_for_blue = false;
+	float confidence = 0.0f;
+};
+
 // Transfer Area box in the map frame, floor at z
 struct TransferBox{
 	double min_x = 3.0, max_x = 4.0, min_y = -1.8, max_y = -0.8;
@@ -67,6 +78,9 @@ class SkyTopChecker{
 
 	// One result for each tower that is inside the view
 	void check(const cv::Mat& bgr, const Pose3& mapFromCam, const std::vector<TowerTop>& tops, std::vector<SkyTopResult>& out);
+
+	// roi is the projected block face pair. Left and right are camera-image directions.
+	HeldSkyResult checkHeld(const cv::Mat& bgr, const cv::Rect& roi, bool left_half_is_up = true);
 
 	TransferResult checkTransfer(const cv::Mat& bgr, const Pose3& mapFromCam, const TransferBox& box);
 

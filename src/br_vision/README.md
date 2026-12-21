@@ -12,6 +12,16 @@ projected the same way, colour blobs are found there, and the size of a blob at 
 200 mm Sky. The camera pose is the TF `map -> camera_link`, or (no TF) the robot pose from `/br/world` plus the
 mount in the yaml. A top face is only seen from above, so the camera must be higher than the top of the tower.
 
+`SkyTopChecker::check` accepts camera images and known tower top poses; it returns no entry when a tower is outside
+the view and `unknown`, red, or blue with confidence from 0 to 1 when it is visible. The polygon mask prevents red or
+blue elsewhere in the image (for example a spectator shirt) from affecting the result. `checkHeld` accepts an image
+ROI for the held block, splits it into left and right face halves, and reports the upward colour and whether a red or
+blue team should rotate the block. The caller must align `left_half_is_up` to the current gripper pose. The existing
+ROS message only carries tower spot IDs, colour, and confidence; the node publishes tower results on that message.
+The node can also publish a configured held-block ROI in the same `SkyTopArray` using the ID `held_sky_block`.
+Its `colour` is the colour currently facing up; compare this with the team's colour to decide whether to rotate.
+Configure `held_sky_roi` and `held_sky_left_half_is_up` only after measuring the gripper view on the real camera.
+
 Build :
 ```
 colcon build --packages-up-to br_vision
@@ -42,6 +52,9 @@ The node does nothing when nobody subscribes (set ```always_on``` to change that
 - ```mount_xyz``` ```mount_rpy``` camera on base_link. A guess, check on the robot. The default is 0.65 m above base_link (1.15 m above the floor, 30 deg down, placeholder), higher than a complete tower (0.9 m above the tier).
 - ```camera_*``` calibration of the C270 at 1280x720 (`params/camera_c270_1280x720.yaml`), scaled in code to the real image size.
 - ```red_h_max``` ```red_h_min2``` ```blue_h_min``` ```blue_h_max``` ```s_min``` ```v_min``` HSV thresholds. ```min_pixels``` ```min_frac``` ```other_ratio``` ```shrink``` decision rule.
+- ```min_top_clearance``` required camera height above a tower top.
+- ```held_sky_roi``` image pixels ```[x, y, width, height]``` for the held block; zero width/height disables it.
+  ```held_sky_left_half_is_up``` maps the ROI's left half to the upward face for the current gripper pose.
 - ```min_blob_px``` Transfer Area blob size. ```aruco_marker_length``` black square side in m. ```debug_width``` ```debug_height``` ```fov_depth```.
 
 ## Tests
@@ -52,7 +65,8 @@ against the camera matrix, a rendered ArUco tag (pose within 1 cm and 1 deg), th
 fake camera at 10 fps for measuring the CPU of the node.
 
 # TODO
-- Real block colours under venue light, the thresholds are only checked on drawn images.
+- Real block colours under venue light, thresholds are only checked on synthetic images. Tune HSV ranges and minimum pixel/fraction thresholds from camera samples; real white balance has not been measured.
+- Camera calibration and mount are placeholders. The camera must be above the tower top (about 0.9 m above the L1 floor); with a 0.9 m tall robot this needs a raised camera mount. The camera has not been calibrated on the real robot.
 - A tower hidden behind another tower is not detected. br_autonomy votes over several frames to cover this.
 - Gazebo camera and `br_fake_camera` (design_vision.md, Sim) are not done.
 - Lens distortion of the C270 calibration is large at the image edge, keep the towers near the middle.

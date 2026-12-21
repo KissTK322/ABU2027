@@ -91,6 +91,8 @@ class BrVisionNode : public rclcpp::Node{
 	std::string sFieldFile;
 	std::vector<double> vMountXyz;
 	std::vector<double> vMountRpy;
+	std::vector<int64_t> vHeldSkyRoi;
+	bool bHeldSkyLeftIsUp = true;
 	double f64ArucoLength;
 	int i32DebugWidth;
 	int i32DebugHeight;

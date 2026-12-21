@@ -34,7 +34,7 @@ options = {
   rangefinder_sampling_ratio = 1.0,
   odometry_sampling_ratio = 1.0,
   fixed_frame_pose_sampling_ratio = 1.0,
-  imu_sampling_ratio = 0.5,                -- CPU doc section 4: integrate ~100 Hz of the ~200 Hz IMU
+  imu_sampling_ratio = 1.0,                -- all of the ~200 Hz IMU (seniors want 200 Hz; a 0.5 run on the real bag gave no result)
   landmarks_sampling_ratio = 1.0,
 }
 

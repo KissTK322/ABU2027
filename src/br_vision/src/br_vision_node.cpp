@@ -60,6 +60,13 @@ BrVisionNode::BrVisionNode(const rclcpp::NodeOptions& options) : Node("br_vision
 	if(vMountXyz.size() != 3) vMountXyz = {0.15, 0.0, 0.4};
 	if(vMountRpy.size() != 3) vMountRpy = {0.0, 0.5236, 0.0};
 
+	// Fixed image ROI for a held block; zero width or height disables it.
+	declare_parameter("held_sky_roi", std::vector<int64_t>{0, 0, 0, 0});
+	get_parameter("held_sky_roi", vHeldSkyRoi);
+	if(vHeldSkyRoi.size() != 4) vHeldSkyRoi = {0, 0, 0, 0};
+	declare_parameter("held_sky_left_half_is_up", true);
+	get_parameter("held_sky_left_half_is_up", bHeldSkyLeftIsUp);
+
 	// Calibration of the 1280x720 image, scaled in code for the real image size
 	declare_parameter("camera_width", tIntrinsics.width);
 	get_parameter("camera_width", tIntrinsics.width);
@@ -129,6 +136,8 @@ BrVisionNode::BrVisionNode(const rclcpp::NodeOptions& options) : Node("br_vision
 	br_vision::CheckerParams tChecker;
 	declare_parameter("min_blob_px", tChecker.min_blob_px);
 	get_parameter("min_blob_px", tChecker.min_blob_px);
+	declare_parameter("min_top_clearance", tChecker.min_top_clearance);
+	get_parameter("min_top_clearance", tChecker.min_top_clearance);
 
 	declare_parameter("aruco_marker_length", 0.10);
 	get_parameter("aruco_marker_length", f64ArucoLength);
@@ -406,6 +415,20 @@ void BrVisionNode::vis_skyStep(const cv::Mat& bgr, const std_msgs::msg::Header& 
 		t.colour = static_cast<uint8_t>(r.colour);
 		t.confidence = r.confidence;
 		msgTops.tops.push_back(t);
+	}
+	if(vHeldSkyRoi[2] > 0 && vHeldSkyRoi[3] > 0){
+		const cv::Rect roi(
+			static_cast<int>(vHeldSkyRoi[0]), static_cast<int>(vHeldSkyRoi[1]),
+			static_cast<int>(vHeldSkyRoi[2]), static_cast<int>(vHeldSkyRoi[3])
+		);
+		const br_vision::HeldSkyResult held = checker->checkHeld(bgr, roi, bHeldSkyLeftIsUp);
+		if(held.top_for_red != br_vision::Colour::Unknown){
+			br_interfaces::msg::SkyTop t;
+			t.spot_id = "held_sky_block";
+			t.colour = static_cast<uint8_t>(held.top_for_red);
+			t.confidence = held.confidence;
+			msgTops.tops.push_back(t);
+		}
 	}
 	pubSkyTops->publish(msgTops);
 

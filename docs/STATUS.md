@@ -96,3 +96,9 @@ Environment order: `/opt/ros/jazzy/setup.bash`, then `~/br_stack/carto_ws/env_ca
 - Upstream iRob_bot_ros2 fixed the panel header (9acedc6) and the ETH CPU use with epoll (5c6d505): drop our local
   patches for these two files when pulling.
 - Plan: move the project to a new PC (WSL2, Ubuntu 22.04, Humble, Gazebo Classic like the seniors).
+- Vision plan (later, after agreeing the detection format with the teammate who trains YOLO): keep the colour checker
+  (B: widen the ROI by the pose error and take the largest colour blob) as the fallback, and add YOLO on the A733 NPU
+  (C: box finder, compare YOLOv8n and YOLO26n; Radxa A733 docs report about 79 fps for v8n and 29 fps for 26s at
+  640 px, inference only) with our colour step for the top/bottom colour; both feed one result format
+  (proposed vision_msgs/Detection2DArray on /br/vision/detections), one merge step and the existing vote. Then D: lidar
+  counts the tower layers.

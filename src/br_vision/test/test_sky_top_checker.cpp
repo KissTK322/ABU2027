@@ -139,6 +139,39 @@ TEST(SkyTopChecker, TopBelowTheCameraIsNotSeen){
 	EXPECT_TRUE(res.empty());
 }
 
+TEST(SkyTopChecker, HeldBlockUsesOnlyTheRoiAndReportsRotation){
+	const CameraModel cam = makeCam();
+	SkyTopChecker checker(cam, ColourParams());
+	cv::Mat img = synth::makeBackground(640, 360);
+	const cv::Rect roi(200, 120, 80, 40);
+	img(cv::Rect(200, 120, 40, 40)).setTo(synth::kBlue());
+	img(cv::Rect(240, 120, 40, 40)).setTo(synth::kRed());
+	// Strong distractors outside the block ROI must not affect the result.
+	img(cv::Rect(20, 20, 100, 100)).setTo(synth::kRed());
+	img(cv::Rect(500, 200, 100, 100)).setTo(synth::kBlue());
+	const HeldSkyResult result = checker.checkHeld(img, roi, true);
+	EXPECT_EQ(result.left, Colour::Blue);
+	EXPECT_EQ(result.right, Colour::Red);
+	EXPECT_EQ(result.top_for_red, Colour::Blue);
+	EXPECT_EQ(result.top_for_blue, Colour::Blue);
+	EXPECT_TRUE(result.rotate_for_red);
+	EXPECT_FALSE(result.rotate_for_blue);
+	EXPECT_GT(result.confidence, 0.8f);
+}
+
+TEST(SkyTopChecker, HeldBlockOcclusionIsUnknown){
+	const CameraModel cam = makeCam();
+	SkyTopChecker checker(cam, ColourParams());
+	cv::Mat img = synth::makeBackground(640, 360);
+	const cv::Rect roi(200, 120, 80, 40);
+	img(cv::Rect(200, 120, 40, 40)).setTo(synth::kBlue());
+	// Half of one face is hidden, so that face cannot meet min_pixels.
+	img(cv::Rect(200, 120, 40, 30)).setTo(synth::kGrey());
+	img(cv::Rect(240, 120, 40, 40)).setTo(synth::kRed());
+	const HeldSkyResult result = checker.checkHeld(img, roi, true);
+	EXPECT_EQ(result.top_for_red, Colour::Unknown);
+}
+
 TEST(SkyTopChecker, TowerOutsideTheViewIsNotListed){
 	const CameraModel cam = makeCam();
 	SkyTopChecker checker(cam, ColourParams());

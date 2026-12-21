@@ -48,6 +48,39 @@ void SkyTopChecker::check(
 	}
 }
 
+HeldSkyResult SkyTopChecker::checkHeld(const cv::Mat& bgr, const cv::Rect& roi, bool left_half_is_up){
+	HeldSkyResult res;
+	if(bgr.empty() || bgr.type() != CV_8UC3) return res;
+	const cv::Rect clipped = roi & cv::Rect(0, 0, bgr.cols, bgr.rows);
+	if(clipped.width < 4 || clipped.height < 2) return res;
+	const int half = clipped.width / 2;
+	const cv::Point2f leftPoly[4] = {
+		cv::Point2f(clipped.x, clipped.y), cv::Point2f(clipped.x + half, clipped.y),
+		cv::Point2f(clipped.x + half, clipped.y + clipped.height), cv::Point2f(clipped.x, clipped.y + clipped.height)
+	};
+	const cv::Point2f rightPoly[4] = {
+		cv::Point2f(clipped.x + half, clipped.y), cv::Point2f(clipped.x + clipped.width, clipped.y),
+		cv::Point2f(clipped.x + clipped.width, clipped.y + clipped.height), cv::Point2f(clipped.x + half, clipped.y + clipped.height)
+	};
+	const ColourResult left = colour_.classify(bgr, leftPoly, 4);
+	const ColourResult right = colour_.classify(bgr, rightPoly, 4);
+	res.left = left.colour;
+	res.right = right.colour;
+	res.confidence = std::min(left.confidence, right.confidence);
+	const Colour up = left_half_is_up ? left.colour : right.colour;
+	const Colour down = left_half_is_up ? right.colour : left.colour;
+	if((up == Colour::Red && down == Colour::Blue) || (up == Colour::Blue && down == Colour::Red)){
+		res.top_for_red = up;
+		res.top_for_blue = up;
+	}else{
+		return res;
+	}
+	// Rotate when current upward side is not the team's colour.
+	res.rotate_for_red = res.top_for_red != Colour::Red;
+	res.rotate_for_blue = res.top_for_blue != Colour::Blue;
+	return res;
+}
+
 TransferResult SkyTopChecker::checkTransfer(const cv::Mat& bgr, const Pose3& mapFromCam, const TransferBox& box){
 	TransferResult res;
 	if(bgr.empty() || bgr.type() != CV_8UC3) return res;

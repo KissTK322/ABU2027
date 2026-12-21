@@ -151,6 +151,31 @@ TEST(VisionNode, FakeImagesGiveSkyTops){
 	feedAndExpect(rig, synth::kRed(), 1);
 }
 
+TEST(VisionNode, HeldSkyRoiIsPublishedOnExistingArray){
+	rclcpp::NodeOptions options = skyOptions();
+	options.append_parameter_override("held_sky_roi", std::vector<int64_t>{20, 20, 80, 40});
+	options.append_parameter_override("held_sky_left_half_is_up", true);
+	Rig rig(options);
+	ASSERT_TRUE(rig.connected());
+	rig.sendWorld();
+	cv::Mat img = synth::makeBackground(640, 360);
+	img(cv::Rect(20, 20, 40, 40)).setTo(synth::kBlue());
+	img(cv::Rect(60, 20, 40, 40)).setTo(synth::kRed());
+	for(int i = 0; i < 5; i++){
+		rig.sendImage(img);
+		rig.spinUntil([]{return false;}, 130ms);
+	}
+	ASSERT_TRUE(rig.spinUntil([&rig]{
+		for(const auto& array : rig.gotTops)
+			if(findTop(array, "held_sky_block")) return true;
+		return false;
+	}));
+	const auto* held = findTop(rig.gotTops.back(), "held_sky_block");
+	ASSERT_NE(held, nullptr);
+	EXPECT_EQ(held->colour, 2); // Blue is currently facing upward; red would rotate it.
+	EXPECT_GT(held->confidence, 0.6f);
+}
+
 TEST(VisionNode, NoWorldNoSkyTops){
 	Rig rig(skyOptions());
 	ASSERT_TRUE(rig.connected());
