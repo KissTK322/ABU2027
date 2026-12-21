@@ -78,7 +78,6 @@ install(
 	DESTINATION lib/${PROJECT_NAME}
 )
 
-
 # Compares the Cartographer pose with the gz truth (pose_source cartographer)
 add_executable(br_gz_pose_check
 	src/br_gz_pose_check.cpp
@@ -96,8 +95,6 @@ install(
 	TARGETS br_gz_pose_check
 	DESTINATION lib/${PROJECT_NAME}
 )
-
-
 
 # IMU from the gz odometry, the gz IMU sensor shows
 # the z and pitch teleports of br_gz_terrain as spikes
@@ -176,8 +173,36 @@ install(
 	DESTINATION lib/${PROJECT_NAME}
 )
 
+# Realistic mecanum wheel odometry (commanded wheel motion with errors, odom_source mecanum)
+add_executable(br_gz_wheel_odom
+	src/br_gz_wheel_odom.cpp
+)
+
+ament_target_dependencies(
+	br_gz_wheel_odom
+	rclcpp
+	geometry_msgs
+	nav_msgs
+)
+
+# Two dead (tracking) wheels and the gyro heading (odom_source deadwheel)
+add_executable(br_gz_dead_wheel_odom
+	src/br_gz_dead_wheel_odom.cpp
+)
+
+ament_target_dependencies(
+	br_gz_dead_wheel_odom
+	rclcpp
+	nav_msgs
+	sensor_msgs
+)
+
 install(
-	PROGRAMS scripts/br_map_route.sh scripts/br_loc_route.sh scripts/br_mem_cap.sh
+	TARGETS br_gz_wheel_odom br_gz_dead_wheel_odom
+	DESTINATION lib/${PROJECT_NAME}
+)
+install(
+	PROGRAMS scripts/br_map_route.sh scripts/br_loc_route.sh scripts/br_mem_cap.sh scripts/br_odom_exp.sh scripts/br_odom_summary.sh
 	DESTINATION lib/${PROJECT_NAME}
 )
 install(
@@ -191,6 +216,7 @@ ament_environment_hooks(env-hooks/br_gz.dsv)
 if(BUILD_TESTING)
 	find_package(ament_cmake_gtest REQUIRED)
 	ament_add_gtest(test_mecanum_limits test/test_mecanum_limits.cpp)
+	ament_add_gtest(test_dead_wheel_model test/test_dead_wheel_model.cpp)
 	ament_add_gtest(test_hall test/test_hall.cpp)
 	target_link_libraries(test_hall br_gz_hall)
 	target_compile_definitions(test_hall PRIVATE BR_GZ_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")

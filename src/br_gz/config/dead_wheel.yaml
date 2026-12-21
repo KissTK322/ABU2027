@@ -1,0 +1,30 @@
+# Dead wheel odometry (br_gz_dead_wheel_odom, odom_source deadwheel or fused)
+# Two unpowered omni tracking wheels, positions in base_link in m
+# Wheel A measures along x at (xa, ya), wheel B measures along y at (xb, yb)
+# PLACEHOLDER values near the centre (robot is 0.60 x 0.60 m) until the user sends the real drawing
+br_gz_dead_wheel_odom:
+  ros__parameters:
+    xa: 0.00           # m, placeholder until measured on the robot
+    ya: 0.10           # m, placeholder until measured on the robot
+    xb: -0.10          # m, placeholder until measured on the robot
+    yb: 0.00           # m, placeholder until measured on the robot
+    wheel_diameter: 0.048   # m, placeholder until measured on the robot
+    counts_per_rev: 2048    # placeholder until measured on the robot
+    # Diameter error of the real wheels, 1.01 = reads 1 % too much (the estimator does not know it)
+    scale_a: 1.005     # placeholder until measured on the robot
+    scale_b: 0.995     # placeholder until measured on the robot
+    # Noise on the wheel travel of one step (50 Hz), standard deviation
+    noise_step: 0.0002  # m, placeholder until measured on the robot
+    # Counts lost while the body tilts fast (ramp edges, tier changes): roll or pitch rate from /imu
+    drop_tilt_rate: 0.10    # rad/s, placeholder until measured on the robot
+    drop_fraction: 0.6      # part of the counts lost in such a step, placeholder until measured on the robot
+    # Heading from the gyro z of /imu
+    gyro_bias: 0.001        # rad/s, placeholder until measured on the robot
+    gyro_bias_walk: 0.0005  # rad/s per sqrt(s), placeholder until measured on the robot
+    gyro_noise: 0.002       # rad/s, placeholder until measured on the robot
+    # Covariance for the EKF (standard deviation of the velocity)
+    cov_v: 0.02        # m/s, placeholder until measured on the robot
+    cov_w: 0.01        # rad/s, placeholder until measured on the robot
+    # Start at the gz start pose (the real robot starts at a known zone), false = start at zero
+    start_from_truth: true
+    seed: 1

@@ -2,8 +2,8 @@
 <!-- Builder Robot for Gazebo Harmonic: box W x W, holonomic
 	(VelocityControl), lidar 2d or 3d, imu, camera -->
 <robot name="br" xmlns:xacro="http://www.ros.org/wiki/xacro">
-	<!-- footprint_width: grid_params.yaml value of br_core (0.70, a guess) -->
-	<xacro:arg name="footprint_width" default="0.70"/>
+	<!-- footprint_width: grid_params.yaml value of br_core (0.60, a guess) -->
+	<xacro:arg name="footprint_width" default="0.60"/>
 	<xacro:arg name="body_height" default="0.4"/>
 	<!-- base_link is the lidar head (like the real
 		robot), this height is above the floor -->

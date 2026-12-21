@@ -37,7 +37,7 @@ Edit `config/web.yaml` (PIN, port, profiles) and restart the server; with `--sym
 - **Simulation** : br_sim jobs, see `/api/sim/*` below.
 - **Replay** : pick a rosbag2 folder of `bags_dir`, Convert (child process `br_replay_convert` at nice 19, refused while the
   `fake` or `robot` profile runs), Open. 3D view (three.js r128 in `web/vendor/`, MIT) with the three tiers, robot as a
-  0.70 m box, path so far, planned path, `/br/poses`, blocks on the spots, score timeline, task list, play / pause,
+  0.60 m box, path so far, planned path, `/br/poses`, blocks on the spots, score timeline, task list, play / pause,
   1-8x, scrub, Top / Tilt / Follow. Needs `/tf`, `/br/world` in the bag (robot pose falls back to the world pose without tf).
   Nothing is drawn while the tab is hidden. The converted file is `<bags_dir>/<bag>.replay.json` (+ `.gz`).
 - **STOP** (top bar, always visible) : see below.

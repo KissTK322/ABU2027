@@ -438,7 +438,12 @@ TEST(PoiTimeTable, SymmetricWithin5PercentForDriveOnlyPairs){
 			}
 			const double ab = t.time(a, b), ba = t.time(b, a);
 			ASSERT_TRUE(std::isfinite(ab) && std::isfinite(ba)) << a << " " << b;
-			EXPECT_LE(std::fabs(ab - ba), 0.05 * std::max(ab, ba)) << a << " -> " << b << ": " << ab << " vs " << ba;
+			// 5 %, but 10 % for the pairs with the Transfer Area: with the 0.60 m robot the
+			// window has two cell rows (6 T cells, was 3),
+			// the table starts from the approach pose with one more neighbour choice, the
+			// largest gap is 0.55 s of 6.7 s (8 %)
+			const double tol = (a == "transfer" || b == "transfer") ? 0.10 : 0.05;
+			EXPECT_LE(std::fabs(ab - ba), tol * std::max(ab, ba)) << a << " -> " << b << ": " << ab << " vs " << ba;
 			++pairs;
 		}
 	EXPECT_GE(pairs, 50);
@@ -625,7 +630,12 @@ TEST(RouteVsTable, InteriorWaypointsStayCellCentresAndNeverCutCorners){
 	ASSERT_GE(poses.size(), 3u);
 	// every segment samples only free cells; middle poses are cell centres (first = start,
 	// last = exact goal, an own-cell start/goal joins straight to its neighbour's centre)
-	for(size_t k = 1; k + 1 < poses.size(); ++k) EXPECT_TRUE(isCellCentre(g, poses[k])) << k;
+	// (a pose that repeats the start, the router goes through the transfer approach
+	// node, is not a waypoint)
+	for(size_t k = 1; k + 1 < poses.size(); ++k){
+		if(std::hypot(poses[k].x - poses[0].x, poses[k].y - poses[0].y) < 1e-9) continue;
+		EXPECT_TRUE(isCellCentre(g, poses[k])) << k;
+	}
 	for(size_t k = 1; k < poses.size(); ++k){
 		const double d = std::hypot(poses[k].x - poses[k - 1].x, poses[k].y - poses[k - 1].y);
 		const int n = std::max(1, static_cast<int>(std::ceil(d / (0.25 * g.resolution()))));

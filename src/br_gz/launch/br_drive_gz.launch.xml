@@ -61,9 +61,19 @@
 	<!-- localize false: pose_source cartographer without the
 		localization node (br_map_gz runs its own mapping node) -->
 	<arg name="localize" default="true"/>
-	<!-- odom_source ekf: robot_localization ekf_node fuses the wheel velocities and the IMU yaw rate,
-		Cartographer takes /odom_ekf, wheel: Cartographer takes /odom_wheel directly -->
+	<!-- odom_source = the odometry Cartographer gets (docs/odometry_experiment.md), all but none need drive_model mecanum_a:
+		wheel (default, same as truth_wheel): /odom_wheel of br_gz_mecanum, made from the gz truth motion (too good, old results)
+		truth_wheel: the same, the name to use in the odometry experiment
+		ekf: robot_localization ekf_node fuses the truth based wheel velocities and the IMU yaw rate, /odom_ekf
+		none: no odometry, Cartographer runs with use_odometry false (Lua name ends with _noodom for ours)
+		mecanum: br_gz_wheel_odom, from the commanded wheel motion with errors, /odom_mecanum
+		deadwheel: br_gz_dead_wheel_odom, two tracking wheels and the gyro, /odom_deadwheel
+		fused: ekf_node of /odom_mecanum, /odom_deadwheel and /imu, /odom_fused
+		deskew with odom_source none uses /odom_wheel (br_deskew needs an odometry) -->
 	<arg name="odom_source" default="wheel"/>
+	<!-- lua = the Cartographer Lua: ours (br_localize_3d_sim.lua) or senior (br_localize_3d_senior_sim.lua, made from the
+		seniors' mapping Lua). The file name gets _obs for pose_source observe, and _noodom (ours, odom_source none) or _odom (senior, odometry on) -->
+	<arg name="lua" default="ours"/>
 	<arg name="pose_check" default="false"/>
 	<!-- loc_reset: the autonomy restarts the Cartographer trajectory at the expected pose when the BR stands
 		at the Transfer Area and the localization is suspect or off (br_autonomy params/br_autonomy.yaml, loc_reset),
@@ -76,6 +86,9 @@
 		mecanum_a: br_gz_mecanum limits, slip, adds odom_wheel -->
 	<arg name="drive_model" default="mecanum_a"/>
 	<arg name="mecanum_params" default="$(find-pkg-share br_gz)/config/mecanum_a.yaml"/>
+	<arg name="wheel_odom_params" default="$(find-pkg-share br_gz)/config/wheel_odom.yaml"/>
+	<arg name="dead_wheel_params" default="$(find-pkg-share br_gz)/config/dead_wheel.yaml"/>
+	<arg name="ekf_fused_params" default="$(find-pkg-share br_gz)/config/ekf_fused.yaml"/>
 	<arg name="tracker_params" default="$(find-pkg-share br_gz)/config/irob_maneuv3r_sim_br.yaml"/>
 
 	<!-- The included launch files set their own
@@ -84,6 +97,10 @@
 	<let name="my_zone" value="$(var zone)"/>
 	<let name="my_scale" value="$(var time_scale)"/>
 	<let name="my_tier" value="$(eval '1 if &quot;$(var zone)&quot; == &quot;2&quot; else 0')"/>
+	<!-- Odometry topic that Cartographer and the deskew read -->
+	<let name="odom_topic" value="$(eval '&quot;/odom&quot; if &quot;$(var drive_model)&quot; == &quot;ideal&quot; else {&quot;ekf&quot;: &quot;/odom_ekf&quot;, &quot;mecanum&quot;: &quot;/odom_mecanum&quot;, &quot;deadwheel&quot;: &quot;/odom_deadwheel&quot;, &quot;fused&quot;: &quot;/odom_fused&quot;}.get(&quot;$(var odom_source)&quot;, &quot;/odom_wheel&quot;)')"/>
+	<!-- Lua file name, see the lua and odom_source args. The observer files end with _obs -->
+	<let name="loc_lua_base" value="$(eval '(&quot;br_localize_3d_senior_sim&quot; if &quot;$(var lua)&quot; == &quot;senior&quot; else &quot;br_localize_3d_sim&quot;) + (&quot;_obs&quot; if &quot;$(var pose_source)&quot; == &quot;observe&quot; else &quot;&quot;) + ((&quot;_odom&quot; if &quot;$(var odom_source)&quot; != &quot;none&quot; else &quot;&quot;) if &quot;$(var lua)&quot; == &quot;senior&quot; else (&quot;_noodom&quot; if &quot;$(var odom_source)&quot; == &quot;none&quot; else &quot;&quot;)) + &quot;.lua&quot;')"/>
 
 	<!-- World, robot model with velocity control, odometry,
 		sensors, ros_gz bridges, static map -> odom, sim clock -->
@@ -125,7 +142,7 @@
 		<arg name="use_sim_time" value="true"/>
 		<arg name="localization_mode" value="$(eval '&quot;cartographer&quot; if &quot;$(var pose_source)&quot; == &quot;cartographer&quot; else &quot;none&quot;')"/>
 		<arg name="localization_dir" value="$(find-pkg-share br_autonomy)/lua"/>
-		<arg name="localization_basename" value="br_localize_3d_sim.lua"/>
+		<arg name="localization_basename" value="$(var loc_lua_base)"/>
 		<arg name="localization_origin" value="[5.15, -5.15, 0.5, 1.5708]"/>
 		<arg name="loc_reset" value="$(eval '&quot;$(var loc_reset)&quot; == &quot;true&quot; and &quot;$(var pose_source)&quot; == &quot;cartographer&quot;')"/>
 		<arg name="loc_reset_min_points" value="$(var loc_reset_min_points)"/>
@@ -135,9 +152,9 @@
 		starts the trajectory (docs/localization_howto.md, Simulation) -->
 	<include if="$(eval '&quot;$(var pose_source)&quot; in (&quot;cartographer&quot;, &quot;observe&quot;) and &quot;$(var localize)&quot; == &quot;true&quot;')" file="$(find-pkg-share br_autonomy)/launch/br_localization.launch.xml">
 		<arg name="pbstream" value="$(var pbstream)"/>
-		<arg name="configuration_basename" value="$(eval '&quot;br_localize_3d_sim_obs.lua&quot; if &quot;$(var pose_source)&quot; == &quot;observe&quot; else &quot;br_localize_3d_sim.lua&quot;')"/>
+		<arg name="configuration_basename" value="$(var loc_lua_base)"/>
 		<arg name="tf_topic" value="$(eval '&quot;/tf_carto&quot; if &quot;$(var pose_source)&quot; == &quot;observe&quot; else &quot;/tf&quot;')"/>
-		<arg name="odom_topic" value="$(eval '&quot;/odom&quot; if &quot;$(var drive_model)&quot; == &quot;ideal&quot; else (&quot;/odom_ekf&quot; if &quot;$(var odom_source)&quot; == &quot;ekf&quot; else &quot;/odom_wheel&quot;)')"/>
+		<arg name="odom_topic" value="$(var odom_topic)"/>
 		<arg name="points_topic" value="$(eval '&quot;cloud_deskew&quot; if &quot;$(var deskew)&quot; == &quot;true&quot; else &quot;cloud&quot;')"/>
 		<arg name="use_sim_time" value="true"/>
 	</include>
@@ -157,11 +174,34 @@
 		<remap from="odometry/filtered" to="/odom_ekf"/>
 	</node>
 
+	<!-- Realistic odometry sources (docs/odometry_experiment.md), only when Cartographer reads them -->
+	<node if="$(eval '&quot;$(var odom_source)&quot; in (&quot;mecanum&quot;, &quot;fused&quot;) and &quot;$(var pose_source)&quot; in (&quot;cartographer&quot;, &quot;observe&quot;) and &quot;$(var drive_model)&quot; != &quot;ideal&quot;')" pkg="br_gz" exec="br_gz_wheel_odom" name="br_gz_wheel_odom" output="screen">
+		<param from="$(var wheel_odom_params)"/>
+		<param name="use_sim_time" value="true"/>
+		<remap from="cmd_vel_wheel" to="/cmd_vel_wheel"/>
+		<remap from="odom" to="/odom"/>
+		<remap from="odom_mecanum" to="/odom_mecanum"/>
+	</node>
+
+	<node if="$(eval '&quot;$(var odom_source)&quot; in (&quot;deadwheel&quot;, &quot;fused&quot;) and &quot;$(var pose_source)&quot; in (&quot;cartographer&quot;, &quot;observe&quot;)')" pkg="br_gz" exec="br_gz_dead_wheel_odom" name="br_gz_dead_wheel_odom" output="screen">
+		<param from="$(var dead_wheel_params)"/>
+		<param name="use_sim_time" value="true"/>
+		<remap from="odom" to="/odom"/>
+		<remap from="imu" to="/imu"/>
+		<remap from="odom_deadwheel" to="/odom_deadwheel"/>
+	</node>
+
+	<node if="$(eval '&quot;$(var odom_source)&quot; == &quot;fused&quot; and &quot;$(var pose_source)&quot; in (&quot;cartographer&quot;, &quot;observe&quot;)')" pkg="robot_localization" exec="ekf_node" name="ekf_filter_node" output="screen">
+		<param from="$(var ekf_fused_params)"/>
+		<param name="use_sim_time" value="true"/>
+		<remap from="odometry/filtered" to="/odom_fused"/>
+	</node>
+
 	<!-- Lidar deskew, the odometry is the one Cartographer gets -->
 	<node if="$(var deskew)" pkg="br_deskew" exec="br_deskew" name="br_deskew" output="screen">
 		<param from="$(find-pkg-share br_deskew)/params/br_deskew.yaml"/>
 		<param name="cloud_topic" value="/cloud"/>
-		<param name="odom_topic" value="$(eval '&quot;/odom&quot; if &quot;$(var drive_model)&quot; == &quot;ideal&quot; else (&quot;/odom_ekf&quot; if &quot;$(var odom_source)&quot; == &quot;ekf&quot; else &quot;/odom_wheel&quot;)')"/>
+		<param name="odom_topic" value="$(var odom_topic)"/>
 		<param name="out_topic" value="/cloud_deskew"/>
 		<param name="latency" value="$(var lidar_delay)"/>
 		<!-- first packet of br_gz_cloud_filter: azimuth pi, half a packet in (atan2(y, -x)) -->
@@ -193,6 +233,7 @@
 			<remap from="cmd_vel_out" to="/cmd_vel"/>
 			<remap from="odom" to="/odom"/>
 			<remap from="odom_wheel" to="/odom_wheel"/>
+			<remap from="cmd_vel_wheel" to="/cmd_vel_wheel"/>
 		</node>
 
 		<!-- Without the autonomy nobody else makes the

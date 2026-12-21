@@ -113,10 +113,10 @@ wait "$PID_TRACE" 2>/dev/null
 RAMP=$(awk -v h="$BLH" '{ax = ($1 < 0) ? -$1 : $1; f = $3 - h; if(ax >= 3 && ax <= 4 && $2 >= -0.8 && $2 <= 2.7 && f > 0.1 && f < 0.5){ w = 0.6 * (2.7 - $2) / 3.5; d = f - w; if(d < 0) d = -d; if(d < 0.03) n++ }} END{print n + 0}' "$LOG/trace.txt")
 
 # Side clearance to the ramp rails (inner faces at |x|
-# 3.0 and 4.0) of the 0.70 m square robot with its yaw,
+# 3.0 and 4.0) of the 0.60 m square robot with its yaw,
 # samples with the centre well inside the ramp (y
 # -0.4 .. 2.3), positive = free, negative = touching
-RAIL=$(awk '{ax = ($1 < 0) ? -$1 : $1; if(ax >= 3 && ax <= 4 && $2 >= -0.4 && $2 <= 2.3){ c = cos($4); s = sin($4); if(c < 0) c = -c; if(s < 0) s = -s; h = 0.35 * (c + s); l = ax - h - 3.0; r = 4.0 - ax - h; m = (l < r) ? l : r; if(n == 0 || m < mn) mn = m; n++ }} END{printf "%.3f %d", mn, n}' "$LOG/trace.txt")
+RAIL=$(awk '{ax = ($1 < 0) ? -$1 : $1; if(ax >= 3 && ax <= 4 && $2 >= -0.4 && $2 <= 2.3){ c = cos($4); s = sin($4); if(c < 0) c = -c; if(s < 0) s = -s; h = 0.30 * (c + s); l = ax - h - 3.0; r = 4.0 - ax - h; m = (l < r) ? l : r; if(n == 0 || m < mn) mn = m; n++ }} END{printf "%.3f %d", mn, n}' "$LOG/trace.txt")
 RAIL_MIN=${RAIL% *}
 RAIL_N=${RAIL#* }
 echo "ramp rail clearance min $RAIL_MIN m over $RAIL_N samples"

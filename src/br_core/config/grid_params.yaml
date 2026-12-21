@@ -6,13 +6,13 @@ grid_params:
   version: 1
   resolution: 0.25        # m; gives 2 usable lanes on the 1.5 m Blue L1 strip
   # Planner clearance = robot_radius + safety_margin (circle, GridParams::footprintRadius), see docs/footprint.md.
-  # PLACEHOLDER until the real BR size is known: 0.70 m square, the biggest legal start size
-  # (rule: 700 mm) and it still reaches L1/L2. The grid model works up to radius 0.40,
+  # PLACEHOLDER until the real BR size is known: 0.60 m square (user, 2026-12-21, was 0.70 m, the biggest legal start size
+  # by the rule: 700 mm). It reaches L1/L2. The grid model works up to radius 0.40,
   # see docs/footprint.md
-  robot_radius: 0.35      # m, inscribed radius of the square footprint
+  robot_radius: 0.30      # m, inscribed radius of the square footprint
   safety_margin: 0.05     # m
   # Single source for other packages: square footprint, width = 2 * robot_radius (br_gz box size W = footprint_width).
-  footprint_width: 0.70   # m, PLACEHOLDER square W x W, keep equal to 2 * robot_radius (test_footprint checks it)
+  footprint_width: 0.60   # m, PLACEHOLDER square W x W, keep equal to 2 * robot_radius (test_footprint checks it)
   tiers:
     ground: {origin: [-5.5, -5.5], size: [44, 44], src: D, verified: false}
     L1:     {origin: [-3.0, -3.0], size: [28, 24], src: D, verified: false}   # includes the Blue Transfer Area x 3..4

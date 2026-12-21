@@ -14,7 +14,7 @@ Run :
 ros2 launch br_gz br_gz.launch.xml lidar_mode:=2d team:=blue zone:=B gui:=false rviz:=true
 ```
 Launch arguments: `lidar_mode` 2d|3d, `lidar_tilt` (rad, 0 upright, + nose down), `team` blue|red, `zone` A|B|R (start_A, start_B, L1_retry on L1), `gui` (also open the gz GUI, default false),
-`env` (field, diamond_hall or diamond_hall_noceil, see Diamond Hall below), `field_pos`, `rviz`, `camera` (true, false = no camera sensor), `footprint_width` (0.70, same as `grid_params.yaml` of br_core), `base_link_height` (0.50), `body_mesh` (true by default; false uses the old box visual), `software_render`
+`env` (field, diamond_hall or diamond_hall_noceil, see Diamond Hall below), `field_pos`, `rviz`, `camera` (true, false = no camera sensor), `footprint_width` (0.60, same as `grid_params.yaml` of br_core), `base_link_height` (0.50), `body_mesh` (true by default; false uses the old box visual), `software_render`
 (true), `static_map_odom` (true), `camera_params`, `world`.
 
 Test :

@@ -19,11 +19,11 @@ struct GridParams {
 		int nx = 0, ny = 0;
 	};
 	double resolution = 0.25;
-	double robot_radius = 0.35;
+	double robot_radius = 0.30;
 	double safety_margin = 0.05;
 	std::array<TierDims, 3> tiers{}; // indexed by Tier
 
-	// Defaults of D3.2 (0.25 m, 0.35 m, 0.05 m; ground 44x44, L1 28x24, L2 12x12).
+	// Defaults of D3.2 (0.25 m, 0.30 m, 0.05 m; ground 44x44, L1 28x24, L2 12x12).
 	static GridParams defaults();
 	// Throws std::runtime_error (with the key path) on a schema error or an unreadable file.
 	static GridParams load(const std::string& path);
@@ -124,7 +124,7 @@ class Grid {
 		double z = 0.0, resolution = 0.25;
 		Vec2 origin;
 		int nx = 0, ny = 0;
-		double robot_radius = 0.35, safety_margin = 0.05, spot_size = 0.5;
+		double robot_radius = 0.30, safety_margin = 0.05, spot_size = 0.5;
 		std::string field_spec_sha1;
 		std::vector<std::string> rows;
 		std::vector<GridPoi> pois;
@@ -141,7 +141,7 @@ class Grid {
 	double z_ = 0.0, res_ = 0.25;
 	Vec2 origin_;
 	int nx_ = 0, ny_ = 0;
-	double robot_radius_ = 0.35, safety_margin_ = 0.05, spot_size_ = 0.5;
+	double robot_radius_ = 0.30, safety_margin_ = 0.05, spot_size_ = 0.5;
 	std::string sha1_;
 	std::vector<std::string> base_rows_, rows_;
 	std::vector<GridPoi> pois_;

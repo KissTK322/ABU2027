@@ -1,0 +1,20 @@
+# Realistic mecanum wheel odometry (br_gz_wheel_odom, odom_source mecanum or fused)
+# Input: the commanded wheel motion of br_gz_mecanum (after the limiter, before the slip)
+# The sideways slip error is not a parameter here: the wheels get vy, the body moves slip_vy * vy
+# (mecanum_a.yaml slip_vy), so the odometry reports more sideways motion than the truth
+br_gz_wheel_odom:
+  ros__parameters:
+    # Lx + Ly of the wheel positions, same as k_wheel in mecanum_a.yaml
+    k_wheel: 0.70      # m, placeholder until measured on the robot
+    # Wheel radius error per wheel (front left, front right, rear left, rear right), 1.02 = reads 2 % too much
+    wheel_scale: [1.020, 1.015, 1.020, 1.025]   # placeholder until measured on the robot
+    # Extra wheel speed on acceleration and braking, the wheels spin ahead of the body
+    acc_slip: 0.03     # s, placeholder until measured on the robot
+    # Noise on every wheel speed, standard deviation per step
+    noise_wheel: 0.01  # m/s, placeholder until measured on the robot
+    # Covariance for the EKF (standard deviation of the velocity)
+    cov_v: 0.05        # m/s, placeholder until measured on the robot
+    cov_w: 0.05        # rad/s, placeholder until measured on the robot
+    # Start at the gz start pose (the real robot starts at a known zone), false = start at zero
+    start_from_truth: true
+    seed: 1

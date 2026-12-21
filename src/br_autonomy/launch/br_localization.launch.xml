@@ -14,8 +14,14 @@
 	<arg name="start_trajectory" default="false"/>
 	<arg name="imu_topic" default="imu"/>
 	<arg name="points_topic" default="cloud"/>
-	<!-- odom_topic: wheel odometry input (used when the Lua has use_odometry true) -->
+	<!-- odom_topic: wheel odometry input (used when the Lua has use_odometry true)
+		odom_source (optional, the odometry experiment of br_gz, docs/odometry_experiment.md): mecanum, deadwheel, fused, wheel,
+		truth_wheel or ekf set odom_topic to /odom_mecanum, /odom_deadwheel, /odom_fused, /odom_wheel, /odom_wheel or /odom_ekf,
+		none makes Cartographer run without odometry only with a Lua that has use_odometry false (br_localize_3d_sim_noodom.lua).
+		The odometry nodes themselves are started by br_drive_gz -->
+	<arg name="odom_source" default=""/>
 	<arg name="odom_topic" default="odom"/>
+	<let name="odom_in" value="$(eval '{&quot;mecanum&quot;: &quot;/odom_mecanum&quot;, &quot;deadwheel&quot;: &quot;/odom_deadwheel&quot;, &quot;fused&quot;: &quot;/odom_fused&quot;, &quot;wheel&quot;: &quot;/odom_wheel&quot;, &quot;truth_wheel&quot;: &quot;/odom_wheel&quot;, &quot;ekf&quot;: &quot;/odom_ekf&quot;}.get(&quot;$(var odom_source)&quot;, &quot;$(var odom_topic)&quot;)')"/>
 	<!-- tf_topic /tf_carto: observer, the pose goes to another TF topic (br_drive_gz pose_source observe) -->
 	<arg name="tf_topic" default="/tf"/>
 
@@ -24,7 +30,7 @@
 		<param name="use_sim_time" value="$(var use_sim_time)"/>
 		<remap from="imu" to="$(var imu_topic)"/>
 		<remap from="points2" to="$(var points_topic)"/>
-		<remap from="odom" to="$(var odom_topic)"/>
+		<remap from="odom" to="$(var odom_in)"/>
 		<remap from="/tf" to="$(var tf_topic)"/>
 	</node>
 

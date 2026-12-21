@@ -127,7 +127,7 @@ TEST(FieldYaml, ParsesWithRequiredSections){
 TEST(FieldYaml, GridParamsParse){
 	const YAML::Node g = YAML::LoadFile(sConfig + "/grid_params.yaml")["grid_params"];
 	EXPECT_DOUBLE_EQ(g["resolution"].as<double>(), 0.25);
-	EXPECT_DOUBLE_EQ(g["robot_radius"].as<double>(), 0.35); // placeholder, legal 0.70 m start size, see test_footprint
+	EXPECT_DOUBLE_EQ(g["robot_radius"].as<double>(), 0.30); // placeholder, 0.60 m square (legal start size is 0.70 m), see test_footprint
 	EXPECT_DOUBLE_EQ(g["safety_margin"].as<double>(), 0.05);
 
 	const std::map<std::string, std::pair<int, int> > sizes = {{"ground", {44, 44}}, {"L1", {28, 24}}, {"L2", {12, 12}}};

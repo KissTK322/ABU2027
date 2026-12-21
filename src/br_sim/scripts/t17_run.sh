@@ -75,7 +75,7 @@ if [ "$PART" = "" ] || [ "$PART" = "D" ]; then
 	done
 	# robot radius changes the grid and so the route lengths (grid_params copy with another robot_radius)
 	for r in 0.30 0.35 0.40 0.45; do
-		sed "s/robot_radius: 0.35 /robot_radius: $r /" "$PREFIX/br_core/share/br_core/config/grid_params.yaml" > "$OUT/grid_r$r.yaml"
+		sed "s/robot_radius: 0.30 /robot_radius: $r /" "$PREFIX/br_core/share/br_core/config/grid_params.yaml" > "$OUT/grid_r$r.yaml"
 		for st in lookahead greedy script+greedy; do run "D_radius${r}_$st" tr_follow_opp_medium_script $st --grid-params "$OUT/grid_r$r.yaml"; done
 	done
 fi

@@ -28,16 +28,16 @@ Bottlenecks:
 
 Exact approach poses are valid only up to radius 0.36 (central_pillar approach at 0.55 m: 0.135 + clearance <= 0.55
 from radius 0.37; L1 spot approaches from 0.38). Routing still works above that because poses snap to cells.
-Default = 0.35 (0.70 m square, the biggest legal start size, rule 700 mm). The model ceiling is 0.40; moving the approach poses and dropping the
+Default = 0.30 (0.60 m square, set by the user 2026-12-21; before: 0.35 = 0.70 m, the biggest legal start size, rule 700 mm). The model ceiling is 0.40; moving the approach poses and dropping the
 3-cell Transfer check would allow 0.39 (router maximum 0.40 minus 0.01).
 
 Placeholder values live in `br_core/config/grid_params.yaml`: `robot_radius` (inscribed radius) and
 `footprint_width = 2 * robot_radius` (square W x W). br_gz box size: `W = 2 * robot_radius = footprint_width`.
-NOTE: the default 0.70 m square is the start limit. Bigger values (up to radius 0.40) work in the model but are not legal at the start.
+NOTE: the legal start limit is 0.70 m square (radius 0.35). Bigger values (up to radius 0.40) work in the model but are not legal at the start.
 
 ## Footprint-aware check (rectangle / rotating polygon)
 A circle of the inscribed radius is exact for an axis aligned square in a straight corridor (needs w >= W + 2*margin)
-and optimistic at corners and while rotating (corner reach W/sqrt(2) = 0.49 m for W = 0.70).
+and optimistic at corners and while rotating (corner reach W/sqrt(2) = 0.42 m for W = 0.60).
 Square at the 1.0 m ramp: passes oriented if W < 1.0 - 2*margin = 0.90 m. Square in the 1.5 m strip: W < 1.4 m.
 Cost: a per-passage width check (oriented rectangle along the connector legs) is cheap, O(legs) with no grid change.
 A full oriented check in A* is not cheap: state grows from (i, j) to (i, j, yaw) (x4 to x8 cells, 8-connected

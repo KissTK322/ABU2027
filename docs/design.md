@@ -184,7 +184,7 @@ Classification for each cell centre `c`, in this order (first match wins):
 
 Dynamic layer (from the world state, rebuilt in O(#spots) when the world changes): a Building Spot square with height > 0 becomes `'#'`, inflated by the robot radius. Optionally a perceived opponent robot becomes a temporary `'#'` (later).
 
-Footprint: v1 uses a circle with the inscribed radius plus margin (params `robot_radius: 0.35`, `safety_margin: 0.05`). The tracker is holonomic, so the BR keeps its yaw axis-aligned in transit. If the 700 x 700 footprint proves too tight, switch to an oriented-rectangle check at 4 yaw values (the interface does not change).
+Footprint: v1 uses a circle with the inscribed radius plus margin (params `robot_radius: 0.30` since 2026-12-21, was 0.35; `safety_margin: 0.05`). The tracker is holonomic, so the BR keeps its yaw axis-aligned in transit. If the 700 x 700 footprint proves too tight, switch to an oriented-rectangle check at 4 yaw values (the interface does not change).
 
 ### 3.3 Generated grid YAML (`grid_<team>_<tier>.yaml`, also kept in memory)
 
@@ -198,7 +198,7 @@ grid:
   resolution: 0.25
   origin: [-3.0, -3.0]          # lower-left corner of cell (0,0)
   size: [28, 24]                # nx, ny
-  robot_radius: 0.35
+  robot_radius: 0.30
   safety_margin: 0.05
   field_spec_sha1: "<sha1 of field_2027.yaml>"   # staleness check
   encoding: rows                # one string per row, row 0 = lowest y; chars per section 3.2

@@ -51,4 +51,4 @@ on tier change. Keep both modes as launch args.
 
 ## Placeholder robot values (user approved, real ones unknown)
 
-0.70 m square footprint, base_link 0.50 m, camera 1.15 m pitched 30 deg, 1.0 m/s, 1.0 m/s^2.
+0.60 m square footprint (was 0.70 m until 2026-12-21), base_link 0.50 m, camera 1.15 m pitched 30 deg, 1.0 m/s, 1.0 m/s^2.

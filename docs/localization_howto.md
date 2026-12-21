@@ -3,6 +3,10 @@
 Files: `br_autonomy/lua/br_localize_3d.lua` (localization), `lua/br_start_blue_A.lua` (Option L example),
 `launch/br_localization.launch.xml`. Build notes: `docs/cartographer_build.md`.
 
+> Note (2026-12-21): in all sim results of sections 6.5 to 8.4 and 10 the wheel odometry (`/odom_wheel`) was made from
+> the gz truth body motion (scale error and yaw drift only, no noise, slip seen perfectly), so it was better than the
+> real robot can have. Realistic odometry models and the comparison are in `docs/odometry_experiment.md`.
+
 ## 1. Mapping (once, all tiers, with the mapping Lua `wlr722z_mapping.lua`)
 1. Put the lidar head at the BR `base_link` height. Start `carto_mapping.launch.py` WITHOUT the occupancy-grid node.
 2. Optional (design D5.2): make the map frame equal the field frame by starting the trajectory with the fork's

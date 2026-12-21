@@ -62,7 +62,7 @@ Environment order: `/opt/ros/jazzy/setup.bash`, then `~/br_stack/carto_ws/env_ca
 | Rulebook | ABU Robocon 2027 V1.1 + Appendix V1.1 | rulebook_summary.md, appendix_findings.md |
 | Strategy | lookahead depth 3, beam 8 | strategy_eval.md |
 | Trajectory maker | `br` (same path as `irob`, less CPU, no patch needed); `irob` still selectable | trajectory_choice.md |
-| Robot size | 0.70 x 0.70 m placeholder (biggest legal start size; grid model works up to radius 0.40) | footprint.md |
+| Robot size | 0.60 x 0.60 m placeholder (user, 2026-12-21: `robot_radius` 0.30, `footprint_width` 0.60, margin 0.05; the biggest legal start size is 0.70; grid model works up to radius 0.40) | footprint.md |
 | Tier limit | The BR plays ground and L1 only for now (it cannot climb to L2): `planner.max_tier: L1` in `br_core/config/planner.yaml` is the default and the one source (planner, BT, br_sim, br_autonomy). No climb, no L2 towers, no Mustika (needs L2). Back to the full game: `max_tier: L2` in `planner.yaml`, or `max_tier:=L2` on `br_fake.launch.xml` / `br_robot.launch.xml` (also `BR_MAX_TIER=L2` for the br_gz launch files), `br_sim --max-tier L2`, or the Max tier switch on the Launch page (`max_tier` in `br_web/config/web.yaml`). L1-only results: strategy_eval.md section 12 (lookahead D=3 stays) | strategy_eval.md |
 | Lidar mounting | Upright (team decision, the tilted mount is not continued). Sim: with wheel odometry the pose stays on L1 (0.2 to 0.3 m xy, full match score 250), the ground / ramp xy error is 0.13 to 0.27 m, limited by the sim map (not by the tuning). Needs the real robot: the real hall has a ceiling and walls (the sim has none, upright on L1 sees 59 points per scan), the sim terrain z is set by a node (no wheel physics), `mecanum_a` is a limiter and not wheel physics, the real scan is stamped late and skewed (sim is not) | localization_howto.md section 6 |
 | Style | E12 style, short simple comments | style_guide.md |
@@ -85,3 +85,14 @@ Environment order: `/opt/ros/jazzy/setup.bash`, then `~/br_stack/carto_ws/env_ca
   (`br_gz_mech`); Cartographer + br_autonomy inside Gazebo in one launch.
 - Web: 3D replay page; Start/Retry/Freeze buttons and the phone layout were not clicked through.
 - Launcher: zenity dialogs and the RViz/Gazebo windows were not opened during tests.
+
+## Update 2026-12-21
+- Real robot: Orange Pi 4 Pro (Allwinner A733, NPU 3 TOPS Vivante, use the Vivante/ACUITY SDK, not RKNN), Ubuntu 22.04
+  / ROS 2 Humble. Robot size 600 x 600 x 900 mm (grid robot_radius 0.30, footprint_width 0.60).
+- First real data: bag `~/br_stack/bags_real/2026-11-21_lift1` (lidar + IMU, no odometry). The seniors' mapping Lua
+  makes a clean map, ours without odometry drifts (`~/br_stack/bags_real/README.md`).
+- Sim wheel odometry used before was truth based (too good). New sources: mecanum (from wheel commands), dead wheel,
+  fused, none; Lua ours / seniors'. Experiment in `docs/odometry_experiment.md`, results `~/br_stack/results/odom_exp/`.
+- Upstream iRob_bot_ros2 fixed the panel header (9acedc6) and the ETH CPU use with epoll (5c6d505): drop our local
+  patches for these two files when pulling.
+- Plan: move the project to a new PC (WSL2, Ubuntu 22.04, Humble, Gazebo Classic like the seniors).

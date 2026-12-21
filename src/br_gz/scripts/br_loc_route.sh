@@ -4,10 +4,12 @@
 # E12 tracker drives the ground, the ramp and the L1 floor on the gz truth
 # while pose_check writes the csv. Paths go to /br/poses like in br_map_route.sh.
 # usage: br_loc_route.sh   (env PATH_TIMEOUT, default 150 s per path,
-# LOC_ROUTE ground = only the ground lap, full = ground, ramp and L1, default full)
+# LOC_ROUTE ground = only the ground lap, short = about 8 m along the south wall (wiring check), full = ground, ramp and L1, default full;
+# LOC_LUA = Lua of the trajectory, must be the one of cartographer_node, default br_localize_3d_sim_obs.lua)
 LOG=$(mktemp -d /tmp/br_loc_route_XXXXXX)
 PATH_TIMEOUT=${PATH_TIMEOUT:-150}
 LOC_ROUTE=${LOC_ROUTE:-full}
+LOC_LUA=${LOC_LUA:-br_localize_3d_sim_obs.lua}
 
 say(){ echo "[br_loc_route] $*"; }
 
@@ -69,9 +71,18 @@ for i in $(seq 1 60); do
 done
 
 # The sim map starts at the start_B pose, so the pose relative to the map is the identity
-timeout 60 ros2 service call /start_trajectory cartographer_ros_msgs/srv/StartTrajectory "{configuration_directory: '$(ros2 pkg prefix br_autonomy)/share/br_autonomy/lua', configuration_basename: 'br_localize_3d_sim_obs.lua', use_initial_pose: true, initial_pose: {position: {x: 0.0, y: 0.0, z: 0.0}, orientation: {w: 1.0}}, relative_to_trajectory_id: 0}" > "$LOG/start.txt" 2>&1
+timeout 60 ros2 service call /start_trajectory cartographer_ros_msgs/srv/StartTrajectory "{configuration_directory: '$(ros2 pkg prefix br_autonomy)/share/br_autonomy/lua', configuration_basename: '$LOC_LUA', use_initial_pose: true, initial_pose: {position: {x: 0.0, y: 0.0, z: 0.0}, orientation: {w: 1.0}}, relative_to_trajectory_id: 0}" > "$LOG/start.txt" 2>&1
 say "start_trajectory: $(tail -1 "$LOG/start.txt")"
 sleep 8
+
+# Short wiring check: 8 s along the south wall, then stop
+if [ "$LOC_ROUTE" = short ]; then
+	follow short "5.15,-5.15 4.75,-4.5 -3.0,-4.5"
+	sleep 2
+	say "LOC_ROUTE_DONE"
+	rm -rf "$LOG"
+	exit 0
+fi
 
 # Ground lap, then the ramp up to the Transfer Area
 follow ground "5.15,-5.15 4.75,-4.5 -4.5,-4.5 -4.5,3.5 4.5,3.5 3.5,3.2"

@@ -1,0 +1,710 @@
+diff --git a/irob_controller/CMakeLists.txt b/irob_controller/CMakeLists.txt
+index 175d585..7f4c610 100644
+--- a/irob_controller/CMakeLists.txt
++++ b/irob_controller/CMakeLists.txt
+@@ -1,9 +1,17 @@
+ cmake_minimum_required(VERSION 3.8)
+ project(irob_controller)
+ 
+-set(CMAKE_BUILD_TYPE "Release")
+-set(CMAKE_CXX_FLAGS "-std=c++17")
+-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -Wall -Wextra -Wpedantic -g")
++# Respect the command line (-DCMAKE_BUILD_TYPE=..., -DCMAKE_CXX_FLAGS=...); default to Release only if unset.
++if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
++  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
++endif()
++set(CMAKE_CXX_STANDARD 17)
++set(CMAKE_CXX_STANDARD_REQUIRED ON)
++# CMake's default CMAKE_CXX_FLAGS_RELEASE is "-O3 -DNDEBUG" (GCC/Clang), so Release gets -DNDEBUG and no -g.
++# Nothing here overrides flags given on the command line.
++if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
++  add_compile_options(-Wall -Wextra -Wpedantic)
++endif()
+ 
+ # find dependencies
+ find_package(ament_cmake REQUIRED)
+diff --git a/irob_controller/src/iRob_controller.cpp b/irob_controller/src/iRob_controller.cpp
+index 88f91ba..b273a69 100644
+--- a/irob_controller/src/iRob_controller.cpp
++++ b/irob_controller/src/iRob_controller.cpp
+@@ -68,7 +68,11 @@ class irob_rbc_ctrl : public rclcpp::Node{
+ 	
+ 	float gear_ratio = 0.0f;
+ 	
+-	float cur_x_pos, cur_y_pos, cur_az_ang = 0.0f;
++	float cur_x_pos = 0.0f, cur_y_pos = 0.0f, cur_az_ang = 0.0f;
++	
++	// Measured time between motor feedback callbacks (odometry integration step)
++	std::chrono::steady_clock::time_point tLastFeedback;
++	bool bHaveLastFeedback = false;
+ 	
+ 	bool pub_tf;
+ 	
+@@ -110,6 +114,10 @@ class irob_rbc_ctrl : public rclcpp::Node{
+ 		declare_parameter("publish_tf", true);
+ 		get_parameter("publish_tf", pub_tf);
+ 		
++		// Create the /tf broadcaster once (was re-created on every feedback callback)
++		if(pub_tf)
++			br = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
++		
+ 		irob_holo_plugin = 
+ 			irob_holoLoader.createSharedInstance(
+ 				robot_irob_param_t.irob_robot_type
+@@ -205,14 +213,25 @@ class irob_rbc_ctrl : public rclcpp::Node{
+ 			&wheel_fbvel_t
+ 		);
+ 		
++		// Integration step = measured time since the previous feedback message
++		// (was a fixed LOOP_TIME_SEC = 20 ms, wrong for the 100 Hz ETH interface).
++		double dt = (double)LOOP_TIME_MIL / 1000.0;	// fallback for the very first message
++		auto tNow = std::chrono::steady_clock::now();
++		if(bHaveLastFeedback){
++			dt = std::chrono::duration<double>(tNow - tLastFeedback).count();
++			// Guard against stalls/bursts: skip integration of implausible steps
++			if(dt > 0.25) dt = 0.0;
++		}
++		tLastFeedback = tNow;
++		bHaveLastFeedback = true;
++		
+ 		// Forward euler integration (1st order integration)
+-		cur_az_ang 	+= fbvel_t.vel_az * LOOP_TIME_SEC; 
+-		cur_x_pos 	+= ((fbvel_t.vel_x * cos(cur_az_ang)) - (fbvel_t.vel_y * sin(cur_az_ang))) * LOOP_TIME_SEC;
+-		cur_y_pos 	+= ((fbvel_t.vel_x * sin(cur_az_ang)) + (fbvel_t.vel_y * cos(cur_az_ang))) * LOOP_TIME_SEC;
++		cur_az_ang 	+= fbvel_t.vel_az * dt; 
++		cur_x_pos 	+= ((fbvel_t.vel_x * cos(cur_az_ang)) - (fbvel_t.vel_y * sin(cur_az_ang))) * dt;
++		cur_y_pos 	+= ((fbvel_t.vel_x * sin(cur_az_ang)) + (fbvel_t.vel_y * cos(cur_az_ang))) * dt;
+ 			
+ 		
+ 		nav_msgs::msg::Odometry robotOdom;
+-		br = std::make_unique<tf2_ros::TransformBroadcaster>(this);
+ 		geometry_msgs::msg::TransformStamped transform;
+ 
+ 		tf2::Quaternion xyz_angular;
+@@ -283,4 +302,4 @@ int main(int argc, char **argv){
+ 	auto irob_ctrlr {std::make_shared<irob_rbc_ctrl>()};
+ 	rclcpp::spin(irob_ctrlr);
+ 	rclcpp::shutdown();
+-}
+\ No newline at end of file
++}
+\ No newline at end of file
+diff --git a/irob_interface/CMakeLists.txt b/irob_interface/CMakeLists.txt
+index cd0f16e..f6a6ced 100644
+--- a/irob_interface/CMakeLists.txt
++++ b/irob_interface/CMakeLists.txt
+@@ -1,9 +1,17 @@
+ cmake_minimum_required(VERSION 3.8)
+ project(irob_interface)
+ 
+-set(CMAKE_BUILD_TYPE "Release")
+-set(CMAKE_CXX_FLAGS "-std=c++17")
+-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -Wall -Wextra -Wpedantic -g")
++# Respect the command line (-DCMAKE_BUILD_TYPE=..., -DCMAKE_CXX_FLAGS=...); default to Release only if unset.
++if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
++  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
++endif()
++set(CMAKE_CXX_STANDARD 17)
++set(CMAKE_CXX_STANDARD_REQUIRED ON)
++# CMake's default CMAKE_CXX_FLAGS_RELEASE is "-O3 -DNDEBUG" (GCC/Clang), so Release gets -DNDEBUG and no -g.
++# Nothing here overrides flags given on the command line.
++if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
++  add_compile_options(-Wall -Wextra -Wpedantic)
++endif()
+ 
+ # find dependencies
+ find_package(ament_cmake REQUIRED)
+diff --git a/irob_interface/src/iRob_interface_eth.cpp b/irob_interface/src/iRob_interface_eth.cpp
+index 39e19aa..f60836b 100644
+--- a/irob_interface/src/iRob_interface_eth.cpp
++++ b/irob_interface/src/iRob_interface_eth.cpp
+@@ -10,6 +10,7 @@
+ #include <netinet/in.h>
+ #include <sys/socket.h>
+ #include <sys/ioctl.h> 
++#include <poll.h>
+ #include <fcntl.h>
+ #include <unistd.h>
+ #include <errno.h>
+@@ -494,12 +495,42 @@ exitMotorSearch:
+ 		
+ 		while(1){
+ 			
++			// CPU fix: sleep until the socket is readable or the next 100 Hz send slot is due
++			// (was a 100% CPU busy loop per motor thread).
++			{
++				int i32PollTimeoutMs = LOOP_TIME_MIL;
++				if(u32iRobEthFsm == eIROB_STATE_RUN){
++					int64_t i64RemainNs = 
++						(dControlSendDuration - (this->get_clock()->now() - tControlTick)).nanoseconds();
++					// round up, wake at least in 1 ms, at most one loop period
++					i32PollTimeoutMs = (int)((i64RemainNs + 999999) / 1000000);
++					if(i32PollTimeoutMs < 1) i32PollTimeoutMs = 1;
++					if(i32PollTimeoutMs > LOOP_TIME_MIL) i32PollTimeoutMs = LOOP_TIME_MIL;
++				}
++				
++				struct pollfd sPollFd;
++				sPollFd.fd 		= i32iRobSocketFd;
++				sPollFd.events 	= POLLIN;
++				sPollFd.revents = 0;
++				
++				int i32PollRet = poll(&sPollFd, 1, i32PollTimeoutMs);
++				
++				// Not connected (POLLERR/POLLHUP) returns immediately, don't spin on it
++				if((i32PollRet > 0) && (sPollFd.revents & (POLLERR | POLLHUP | POLLNVAL))){
++					usleep(i32PollTimeoutMs * 1000);
++				}
++			}
++			
+ 			ioctl(
+ 				i32iRobSocketFd,
+ 				FIONREAD,
+ 				&i32RxBytes
+ 			);
+ 			
++			// Partial header (1-3 bytes) keeps POLLIN asserted, don't spin on it
++			if((i32RxBytes > 0) && (i32RxBytes < 4))
++				usleep(1000);
++			
+ 			if(i32RxBytes >= 4){
+ 				RCLCPP_DEBUG(
+ 					this->get_logger(),
+diff --git a/irob_interface/src/iRob_interface_wireless.cpp b/irob_interface/src/iRob_interface_wireless.cpp
+index efe7f45..1fe70ad 100644
+--- a/irob_interface/src/iRob_interface_wireless.cpp
++++ b/irob_interface/src/iRob_interface_wireless.cpp
+@@ -10,6 +10,7 @@
+ #include <netinet/in.h>
+ #include <sys/socket.h>
+ #include <sys/ioctl.h> 
++#include <poll.h>
+ #include <fcntl.h>
+ #include <unistd.h>
+ #include <errno.h>
+@@ -337,8 +338,29 @@ class irob_rbc_if : public rclcpp::Node{
+ 				&rx_bytes
+ 				);
+ 				
+-			if(rx_bytes < ROS_COMM_RX_SIZE)
+-				goto lWait;
++			if(rx_bytes < ROS_COMM_RX_SIZE){
++				// CPU fix: sleep until data arrives instead of spinning on FIONREAD
++				struct pollfd sPollFd;
++				sPollFd.fd 		= i32iRobSocketFd;
++				sPollFd.events 	= POLLIN;
++				sPollFd.revents = 0;
++				
++				if(poll(&sPollFd, 1, 10) > 0){
++					// Woke up: if a full packet is still not there (partial data or
++					// POLLERR/POLLHUP, which return immediately), back off a little
++					ioctl(
++						i32iRobSocketFd,
++						FIONREAD,
++						&rx_bytes
++						);
++					if(rx_bytes < ROS_COMM_RX_SIZE){
++						usleep(1000);
++						goto lWait;
++					}
++				}else{
++					goto lWait;
++				}
++			}
+ 			
+ 			if(rx_bytes > ROS_COMM_RX_SIZE)
+ 				rx_bytes = ROS_COMM_RX_SIZE;
+@@ -360,6 +382,7 @@ class irob_rbc_if : public rclcpp::Node{
+ 						errno
+ 					);
+ 				}
++				usleep(1000);	// don't spin on a persistent read error
+ 				goto lWait;	
+ 			}
+ 			
+diff --git a/irob_maneuv3r/CMakeLists.txt b/irob_maneuv3r/CMakeLists.txt
+index b5595bf..7c8aee6 100644
+--- a/irob_maneuv3r/CMakeLists.txt
++++ b/irob_maneuv3r/CMakeLists.txt
+@@ -1,9 +1,17 @@
+ cmake_minimum_required(VERSION 3.8)
+ project(irob_maneuv3r)
+ 
+-set(CMAKE_BUILD_TYPE "Release")
+-set(CMAKE_CXX_FLAGS "-std=c++17")
+-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -Wall -Wextra -Wpedantic -g")
++# Respect the command line (-DCMAKE_BUILD_TYPE=..., -DCMAKE_CXX_FLAGS=...); default to Release only if unset.
++if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
++  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
++endif()
++set(CMAKE_CXX_STANDARD 17)
++set(CMAKE_CXX_STANDARD_REQUIRED ON)
++# CMake's default CMAKE_CXX_FLAGS_RELEASE is "-O3 -DNDEBUG" (GCC/Clang), so Release gets -DNDEBUG and no -g.
++# Nothing here overrides flags given on the command line.
++if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
++  add_compile_options(-Wall -Wextra -Wpedantic)
++endif()
+ 
+ # find dependencies
+ find_package(ament_cmake REQUIRED)
+diff --git a/irob_maneuv3r/src/iRob_maneuv3r_tracker.cpp b/irob_maneuv3r/src/iRob_maneuv3r_tracker.cpp
+index d836e46..8940017 100644
+--- a/irob_maneuv3r/src/iRob_maneuv3r_tracker.cpp
++++ b/irob_maneuv3r/src/iRob_maneuv3r_tracker.cpp
+@@ -444,7 +444,8 @@ class irob_rbc_maneuv3r_tracker : public rclcpp::Node{
+ 		// lookahead n points produce n-2 angles
+ 		f32AngleCost = 0.0f;
+ 		for(uint32_t i=0; i < (u32FeedforwardPoints - 2); i++){
+-			f32AngleCost += abs(
++			// heading difference wrapped to -pi..pi (local patch), west to south is pi / 2 and not 3 pi / 2
++			f32AngleCost += fabs(remainder(
+ 				atan2(
+ 					pathMsg.poses[current_pose + i + 1].pose.position.y - pathMsg.poses[current_pose + i].pose.position.y ,
+ 					pathMsg.poses[current_pose + i + 1].pose.position.x - pathMsg.poses[current_pose + i].pose.position.x
+@@ -452,8 +453,9 @@ class irob_rbc_maneuv3r_tracker : public rclcpp::Node{
+ 				atan2(
+ 					pathMsg.poses[current_pose + i + 2].pose.position.y - pathMsg.poses[current_pose + i + 1].pose.position.y ,
+ 					pathMsg.poses[current_pose + i + 2].pose.position.x - pathMsg.poses[current_pose + i + 1].pose.position.x
+-				)
+-			);
++				),
++				2.0 * M_PI
++			));
+ 		}
+ 	
+ 		RCLCPP_DEBUG(
+diff --git a/irob_trajectory_maker/CMakeLists.txt b/irob_trajectory_maker/CMakeLists.txt
+index e4b389b..8d8d060 100644
+--- a/irob_trajectory_maker/CMakeLists.txt
++++ b/irob_trajectory_maker/CMakeLists.txt
+@@ -1,9 +1,17 @@
+ cmake_minimum_required(VERSION 3.8)
+ project(irob_trajectory_maker)
+ 
+-set(CMAKE_BUILD_TYPE "Release")
+-set(CMAKE_CXX_FLAGS "-std=c++17")
+-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -Wall -Wextra -Wpedantic -g")
++# Respect the command line (-DCMAKE_BUILD_TYPE=..., -DCMAKE_CXX_FLAGS=...); default to Release only if unset.
++if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
++  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
++endif()
++set(CMAKE_CXX_STANDARD 17)
++set(CMAKE_CXX_STANDARD_REQUIRED ON)
++# CMake's default CMAKE_CXX_FLAGS_RELEASE is "-O3 -DNDEBUG" (GCC/Clang), so Release gets -DNDEBUG and no -g.
++# Nothing here overrides flags given on the command line.
++if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
++  add_compile_options(-Wall -Wextra -Wpedantic)
++endif()
+ 
+ find_package(ament_cmake_ros REQUIRED)
+ find_package(ament_cmake_python REQUIRED)
+diff --git a/irob_trajectory_maker/include/irob_trajectory_maker/irob_trajectory_maker_panel.hpp b/irob_trajectory_maker/include/irob_trajectory_maker/irob_trajectory_maker_panel.hpp
+index e7a79cc..eda5ec7 100644
+--- a/irob_trajectory_maker/include/irob_trajectory_maker/irob_trajectory_maker_panel.hpp
++++ b/irob_trajectory_maker/include/irob_trajectory_maker/irob_trajectory_maker_panel.hpp
+@@ -51,7 +51,8 @@ namespace irob_trajec_maker_panel
+ 			QLabel*			qLabelPositionY_;
+ 			QLabel*			qLabelPosePoints_;
+ 			QLabel*			qLabelRobotState_;
+-			
++			QLabel*			qLabelIrobStatus_;
++
+ 			// Layout : Control buttons
+ 			QVBoxLayout*	qBoxControlBtns_;
+ 			QPushButton*	qButtonUndo_;
+@@ -79,7 +80,14 @@ namespace irob_trajec_maker_panel
+ 			irob_msgs::msg::IrobCmdMsg toBackendMsg;
+ 			
+ 			void vIrobBackendCallbackHandler(const irob_msgs::msg::IrobCmdMsg::SharedPtr backendMsg);
+-		
++
++			// iRob maneuv3r status and emergency stop
++			rclcpp::Subscription<irob_msgs::msg::IrobCmdMsg>::SharedPtr	subIrobStatus;
++			rclcpp::Publisher<irob_msgs::msg::IrobCmdMsg>::SharedPtr	pubIrobEmergency;
++			irob_msgs::msg::IrobCmdMsg irobEmergencyMsg;
++
++			void vIrobStatusCallbackHandler(const irob_msgs::msg::IrobCmdMsg::SharedPtr statusMsg);
++
+ 			// Wall timer for connection status check of backend to panel 
+ 			rclcpp::TimerBase::SharedPtr timer_;
+ 			void vIrobBackendAliveCheck();
+@@ -93,6 +101,7 @@ namespace irob_trajec_maker_panel
+ 			void vButtonPublishPath();
+ 			void vButtonSaveFilePicker();
+ 			void vButtonOpenFilePicker();
++			void vButtonEmergencyStop();
+ 			
+ 	};
+ 	
+diff --git a/irob_trajectory_maker/package.xml b/irob_trajectory_maker/package.xml
+index f91187d..f058a6d 100644
+--- a/irob_trajectory_maker/package.xml
++++ b/irob_trajectory_maker/package.xml
+@@ -15,6 +15,10 @@
+   <depend>geometry_msgs</depend>
+   <depend>irob_msgs</depend>
+   
++  <exec_depend>python3-numpy</exec_depend>
++  <exec_depend>python3-transforms3d</exec_depend>
++  <!-- 'ccma' is pip-only (pip install ccma); needed only with smooth:=true, imported lazily -->
++
+   <depend>pluginlib</depend>
+   <depend>rviz_common</depend>
+ 
+diff --git a/irob_trajectory_maker/src/irob_trajectory_maker.py b/irob_trajectory_maker/src/irob_trajectory_maker.py
+index b8d2057..5b0954f 100644
+--- a/irob_trajectory_maker/src/irob_trajectory_maker.py
++++ b/irob_trajectory_maker/src/irob_trajectory_maker.py
+@@ -14,10 +14,51 @@ from nav_msgs.msg import Path
+ from irob_msgs.msg import IrobCmdMsg
+ 
+ import numpy as np
+-from ccma import CCMA
++# NOTE: 'ccma' is pip-only and imported lazily, only when smoothing is enabled.
+ 
+ import os, sys, select
+ 
++def interpolate(poses_xyyaw, ppm=20, smooth=True, w_ma=300, w_cc=3):
++    """Pure path interpolation (no ROS).
++
++    poses_xyyaw: sequence of (x, y, yaw) waypoints (>= 2).
++    Returns a list of (x, y, yaw) tuples. Each segment contributes
++    round(dist * ppm) + 2 points (both end points included, so joints are
++    duplicated). The yaw sequence of the waypoints is unwrapped (np.unwrap) so
++    that a 3.1 -> -3.1 turn takes the short way; output yaws are therefore
++    continuous and may lie outside (-pi, pi].
++    With smooth=True the x/y of the dense path are filtered with CCMA
++    (lazy import) while the first and last point are pinned to the waypoints.
++    """
++    wps = [(float(p[0]), float(p[1]), float(p[2])) for p in poses_xyyaw]
++    if len(wps) < 2:
++        return list(wps)
++    yaws = np.unwrap([p[2] for p in wps])
++
++    out = []
++    for i in range(len(wps) - 1):
++        x0, y0 = wps[i][0], wps[i][1]
++        x1, y1 = wps[i + 1][0], wps[i + 1][1]
++        n = int(round(math.hypot(x1 - x0, y1 - y0) * ppm))
++        xs = np.linspace(x0, x1, n + 2)
++        ys = np.linspace(y0, y1, n + 2)
++        yw = np.linspace(yaws[i], yaws[i + 1], n + 2)
++        out.extend(zip(xs.tolist(), ys.tolist(), yw.tolist()))
++
++    if smooth:
++        from ccma import CCMA  # lazy: only required when smoothing is on
++        xy = CCMA(w_ma=w_ma, w_cc=w_cc).filter(
++            np.column_stack([[p[0] for p in out], [p[1] for p in out]]),
++            cc_mode=False)
++        xy = np.asarray(xy)
++        if len(xy) == len(out):
++            out = [(float(xy[k][0]), float(xy[k][1]), out[k][2])
++                   for k in range(len(out))]
++            out[0] = (wps[0][0], wps[0][1], out[0][2])
++            out[-1] = (wps[-1][0], wps[-1][1], out[-1][2])
++    return out
++
++
+ class PathInterpolator(Node):
+     def __init__(self):
+         super().__init__('iRob_trajectory_maker')
+@@ -59,10 +100,29 @@ class PathInterpolator(Node):
+         self.poseArray = Path()
+         self.linearPath_msg = Path()
+         self.smoothPath_msg = Path()
+-        self.linearPath_msg.header.frame_id = 'map'
+-        
+-        # Create an instant for CCMA path smoother
+-        self.ccma = CCMA(w_ma=300, w_cc=3)
++
++        # Parameters
++        self.declare_parameter('smooth', True)
++        self.declare_parameter('ccma_w_ma', 300)
++        self.declare_parameter('ccma_w_cc', 3)
++        self.declare_parameter('points_per_meter', 20)
++        self.declare_parameter('frame_id', 'map')
++        self.smooth = bool(self.get_parameter('smooth').value)
++        self.w_ma = int(self.get_parameter('ccma_w_ma').value)
++        self.w_cc = int(self.get_parameter('ccma_w_cc').value)
++        self.ppm = float(self.get_parameter('points_per_meter').value)
++        self.frame_id = str(self.get_parameter('frame_id').value)
++        self.linearPath_msg.header.frame_id = self.frame_id
++        self.smoothPath_msg.header.frame_id = self.frame_id
++
++        if self.smooth:
++            try:
++                import ccma  # noqa: F401  (fail early with a clear message)
++            except ImportError:
++                self.get_logger().error(
++                    "smooth:=true needs the pip package 'ccma' (pip install ccma). "
++                    "Run with smooth:=false to skip smoothing.")
++                raise
+ 
+         self.poseNumeber = 0
+         self.totalPosePoints = 0
+@@ -161,7 +221,7 @@ class PathInterpolator(Node):
+         """
+         self.get_logger().info('Received Waypoints')
+         if len(msg.poses) < 2:
+-            self.get_logge().error('Recieved waypoint less than two points!')
++            self.get_logger().error('Recieved waypoint less than two points!')
+             return
+             
+         # Copy poses to internal poses    
+@@ -232,117 +292,51 @@ class PathInterpolator(Node):
+     def pose_publishPreview(self):
+         self.linearPath_msg.header.stamp = self.get_clock().now().to_msg()
+         self.smoothPath_msg.header.stamp = self.linearPath_msg.header.stamp
++        self.smoothPath_msg.header.frame_id = self.frame_id
++        self.linearPath_msg.header.frame_id = self.frame_id
+         self.linearPreviewPub_.publish(self.linearPath_msg)
+         self.smoothPreviewPub_.publish(self.smoothPath_msg)
+         
++    def make_pose(self, x, y, yaw, stamp):
++        pose = PoseStamped()
++        pose.header.frame_id = self.frame_id
++        pose.header.stamp = stamp
++        pose.pose.position.x = float(x)
++        pose.pose.position.y = float(y)
++        pose.pose.position.z = 0.0
++        q = transforms3d.euler.euler2quat(0, 0, yaw, 'sxyz')
++        pose.pose.orientation.x = q[1]
++        pose.pose.orientation.y = q[2]
++        pose.pose.orientation.z = q[3]
++        pose.pose.orientation.w = q[0]
++        return pose
++
+     # Interpolate and connect each waypoints   
+     def pose_interpolatePoints(self):
++        self.linearPath_msg.poses.clear()
++        self.smoothPath_msg.poses.clear()
+         if len(self.poseArray.poses) < 2:
+-            self.linearPath_msg.poses.clear()
+-            self.smoothPath_msg.poses.clear()
+             self.linearPath_msg.header.stamp = self.get_clock().now().to_msg()
+             self.pose_publishPreview()
+             return
+-    
+-        # Clear previous poses
+-        self.linearPath_msg.poses.clear()
+-        self.smoothPath_msg.poses.clear()
+-    
+-        for i in range(len(self.poseArray.poses) - 1):
+-            current_point = (
+-                self.poseArray.poses[i].pose.position.x, 
+-                self.poseArray.poses[i].pose.position.y,
+-                self.quat_to_yaw(
+-                    self.poseArray.poses[i].pose.orientation.x,
+-                    self.poseArray.poses[i].pose.orientation.y,
+-                    self.poseArray.poses[i].pose.orientation.z,
+-                    self.poseArray.poses[i].pose.orientation.w
+-                )
+-                )
+-        
+-            next_point = (
+-                self.poseArray.poses[i+1].pose.position.x, 
+-                self.poseArray.poses[i+1].pose.position.y,
+-                self.quat_to_yaw(
+-                    self.poseArray.poses[i+1].pose.orientation.x,
+-                    self.poseArray.poses[i+1].pose.orientation.y,
+-                    self.poseArray.poses[i+1].pose.orientation.z,
+-                    self.poseArray.poses[i+1].pose.orientation.w
+-                )
+-                )
+-
+-            dist = self.euclideandistance(current_point, next_point)
+-
+-            num_points_per_length = round(dist * 20)
+ 
+-            interpolated_points = self.interpolate_points(current_point, next_point, num_points=num_points_per_length)
++        wps = [(p.pose.position.x, p.pose.position.y,
++                self.quat_to_yaw(p.pose.orientation.x, p.pose.orientation.y,
++                                 p.pose.orientation.z, p.pose.orientation.w))
++               for p in self.poseArray.poses]
++        stamp = self.get_clock().now().to_msg()
+ 
+-            for lPose in interpolated_points:
+-                pose = PoseStamped()
+-                pose.header.frame_id = 'map'
+-                pose.header.stamp = self.get_clock().now().to_msg()
+-                pose.pose.position.x = lPose[0]
+-                pose.pose.position.y = lPose[1]
+-                pose.pose.position.z = 0.0
+-                q = transforms3d.euler.euler2quat(0, 0, lPose[2], 'sxyz')
+-                pose.pose.orientation.x = q[1]
+-                pose.pose.orientation.y = q[2]
+-                pose.pose.orientation.z = q[3]
+-                pose.pose.orientation.w = q[0]
+-                self.linearPath_msg.poses.append(pose)
++        linear = interpolate(wps, self.ppm, False)
++        self.linearPath_msg.poses = [self.make_pose(x, y, yw, stamp) for x, y, yw in linear]
+ 
+-            print("Interpolated path length:", len(self.linearPath_msg.poses))
+-
+-        # Update the smooth path
+-        self.pose_generateSmoothPath()
+-    
+-    # Smooth the path between waypoints
+-    def pose_generateSmoothPath(self):
+-        x_list = []
+-        y_list = []
+-        for xy_point in self.linearPath_msg.poses:
+-            x_list.append(xy_point.pose.position.x)
+-            y_list.append(xy_point.pose.position.y)
+-
+-        smooth_path = self.ccma.filter(np.column_stack([x_list,y_list]), cc_mode=False)
+-        
+-        self.smoothPath_msg.poses.clear() # Clear all previous path before regenerating them
+-        self.smoothPath_msg.header.frame_id = 'map'
+-        
+-        # Insert initial point
+-        smoothPose = PoseStamped()
+-        smoothPose.header.frame_id = 'map'
+-        smoothPose.header.stamp = self.get_clock().now().to_msg()
+-        smoothPose.pose.position.x = self.linearPath_msg.poses[0].pose.position.x
+-        smoothPose.pose.position.y = self.linearPath_msg.poses[0].pose.position.y
+-        self.smoothPath_msg.poses.append(smoothPose)
+-
+-        for smooth_pose in smooth_path:
+-            smoothPose = PoseStamped()
+-            smoothPose.header.frame_id = 'map'
+-            smoothPose.header.stamp = self.get_clock().now().to_msg()
+-            smoothPose.pose.position.x = smooth_pose[0]
+-            smoothPose.pose.position.y = smooth_pose[1]
+-            self.smoothPath_msg.poses.append(smoothPose)
+-
+-        # Insert last point
+-        smoothPose.header.stamp = self.get_clock().now().to_msg()
+-        smoothPose.pose.position.x = self.linearPath_msg.poses[-1].pose.position.x
+-        smoothPose.pose.position.y = self.linearPath_msg.poses[-1].pose.position.y
+-        self.smoothPath_msg.poses.append(smoothPose)
+-
+-        # Copy YAW
+-        self.smoothPath_msg.poses[0].pose.orientation = self.linearPath_msg.poses[0].pose.orientation
+-
+-        for yaw_pose_idx in range(0, len(self.linearPath_msg.poses)):
+-            self.smoothPath_msg.poses[yaw_pose_idx+1].pose.orientation = self.linearPath_msg.poses[yaw_pose_idx].pose.orientation
+-
+-        self.smoothPath_msg.poses[-1].pose.orientation = self.linearPath_msg.poses[-1].pose.orientation
++        if self.smooth:
++            smooth = interpolate(wps, self.ppm, True, self.w_ma, self.w_cc)
++            self.smoothPath_msg.poses = [self.make_pose(x, y, yw, stamp) for x, y, yw in smooth]
++        else:
++            self.smoothPath_msg.poses = list(self.linearPath_msg.poses)
+ 
+         self.totalPosePoints = len(self.smoothPath_msg.poses)
+-        print("Smooth path length:", self.totalPosePoints)
+-        
+-        # Publish the updated review path
++        self.get_logger().debug("Interpolated path length: %d" % len(self.linearPath_msg.poses))
+         self.pose_publishPreview()
+ 
+     # Timer callback to update status to front end panel
+diff --git a/irob_trajectory_server/CMakeLists.txt b/irob_trajectory_server/CMakeLists.txt
+index d8be5b6..af8f33d 100644
+--- a/irob_trajectory_server/CMakeLists.txt
++++ b/irob_trajectory_server/CMakeLists.txt
+@@ -1,9 +1,17 @@
+ cmake_minimum_required(VERSION 3.8)
+ project(irob_trajectory_server)
+ 
+-set(CMAKE_BUILD_TYPE "Release")
+-set(CMAKE_CXX_FLAGS "-std=c++17")
+-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -Wall -Wextra -Wpedantic -g")
++# Respect the command line (-DCMAKE_BUILD_TYPE=..., -DCMAKE_CXX_FLAGS=...); default to Release only if unset.
++if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
++  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
++endif()
++set(CMAKE_CXX_STANDARD 17)
++set(CMAKE_CXX_STANDARD_REQUIRED ON)
++# CMake's default CMAKE_CXX_FLAGS_RELEASE is "-O3 -DNDEBUG" (GCC/Clang), so Release gets -DNDEBUG and no -g.
++# Nothing here overrides flags given on the command line.
++if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
++  add_compile_options(-Wall -Wextra -Wpedantic)
++endif()
+ 
+ # find dependencies
+ find_package(ament_cmake REQUIRED)
+diff --git a/irob_trajectory_server/params/irob_traj_server_param.yaml b/irob_trajectory_server/params/irob_traj_server_param.yaml
+index a4f33c8..2f27d44 100644
+--- a/irob_trajectory_server/params/irob_traj_server_param.yaml
++++ b/irob_trajectory_server/params/irob_traj_server_param.yaml
+@@ -5,4 +5,4 @@ iRob_trajectory_server:
+     odom_frame_id: "odom"
+     use_odom_tf_only: false
+     distance_update_threshold: 0.1      # 10 cm
+-    distance_update_threshold: 0.174533 # 10 degree
++    angle_update_threshold: 0.174533    # 10 degree
+diff --git a/irob_trajectory_server/src/iRob_trajectory_server.cpp b/irob_trajectory_server/src/iRob_trajectory_server.cpp
+index 48e9569..e3fe844 100644
+--- a/irob_trajectory_server/src/iRob_trajectory_server.cpp
++++ b/irob_trajectory_server/src/iRob_trajectory_server.cpp
+@@ -66,11 +66,18 @@ class irob_traj_server : public rclcpp::Node{
+ 	
+ 	tf2::Quaternion quat_tf;
+ 	
+-	double fYaw;
+-	double prevYaw;
+-	double diffOrient;
++	double fYaw = 0.0;
++	double prevYaw = 0.0;
++	double diffOrient = 0.0;
+ 	
+-	double prevX, prevY, diffX, diffY;
++	double prevX = 0.0, prevY = 0.0, diffX = 0.0, diffY = 0.0;
++	
++	// The first valid pose is always added to the path
++	bool bHavePrevPose = false;
++	
++	// Max poses kept in the published path (oldest are dropped in chunks)
++	static constexpr size_t MAX_PATH_POSES 	= 2000;
++	static constexpr size_t PATH_DROP_CHUNK = 500;
+ 	
+ 	double diffDist;
+ 	
+@@ -165,14 +172,21 @@ class irob_traj_server : public rclcpp::Node{
+ 		diffDist = sqrt(diffX + diffY);
+ 		
+ 		// Calculate delta orientation
+-		diffOrient = fYaw - prevYaw;
+-		prevYaw = fYaw;
++		// (absolute, wrapped to [-pi, pi])
++		diffOrient = std::fabs(std::atan2(std::sin(fYaw - prevYaw), std::cos(fYaw - prevYaw)));
+ 		
+ 		// Update Postition and/or Orientation
+ 		if(
++		(!bHavePrevPose)					||
+ 		(diffDist > dist_update_threshold)	||
+ 		(diffOrient > ang_update_threshold)
+ 		){
++			// Remember the pose that was last added to the path
++			prevX = poseFeedback.transform.translation.x;
++			prevY = poseFeedback.transform.translation.y;
++			prevYaw = fYaw;
++			bHavePrevPose = true;
++
+ 			// Copy TransformStamped to PoseStamped
+ 			poseCurrent.header 	=  
+ 				poseFeedback.header;
+@@ -193,6 +207,14 @@ class irob_traj_server : public rclcpp::Node{
+ 				poseFeedback.transform.rotation.w;
+ 			
+ 			pathMsg.poses.push_back(poseCurrent);
++			
++			// Bound the size of the republished path
++			if(pathMsg.poses.size() > MAX_PATH_POSES){
++				pathMsg.poses.erase(
++					pathMsg.poses.begin(),
++					pathMsg.poses.begin() + PATH_DROP_CHUNK
++				);
++			}
+ 			pubPath->publish(pathMsg);
+ 		}
+ 	}
+@@ -204,4 +226,4 @@ int main(int argc, char **argv){
+ 	auto irobTRAJ {std::make_shared<irob_traj_server>()};
+ 	rclcpp::spin(irobTRAJ);
+ 	rclcpp::shutdown();
+-}
+\ No newline at end of file
++}
+\ No newline at end of file

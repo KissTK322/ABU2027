@@ -49,7 +49,7 @@ struct TierContext {
 	std::vector<ObstacleSpec> obstacles;
 	bool has_window = false; // Transfer Area window (relaxed footprint rule, see classify())
 	Vec2 win_min, win_max, transfer_min, transfer_max;
-	double fr = 0.4, rr = 0.35;
+	double fr = 0.35, rr = 0.30;
 
 	static TierContext make(const FieldSpec& spec, const GridParams& gp, Tier t){
 		TierContext c;
@@ -78,7 +78,7 @@ struct TierContext {
 	}
 
 	// First-match classification of D3.2 (steps 1 and 2), no feature tags.
-	// Robot is a ~700 mm square, holonomic, so circle robot_radius + safety_margin is safe.
+	// Robot is a ~600 mm square, holonomic, so circle robot_radius + safety_margin is safe.
 	// In the Transfer Area window, step 1 uses a square of half-extent robot_radius,
 	// or no cell of the 1000 mm Transfer Area or its opening would be free
 	char classify(Vec2 c) const {

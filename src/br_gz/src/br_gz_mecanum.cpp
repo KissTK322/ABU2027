@@ -1,6 +1,9 @@
 // BR gz mecanum model between the tracker and gz VelocityControl
 // cmd_vel_in -> limits, wheel saturation, accel limits, slip -> cmd_vel_out
-// odom (gz truth) -> odom_wheel with scale error and yaw drift
+// odom (gz truth) -> odom_wheel with scale error and yaw drift (the old
+// "truth_wheel" odometry)
+// cmd_vel_wheel: the velocity after the limiters and before the slip, the input
+// of br_gz_wheel_odom
 // Robot Club KMITL (RB27) BR team
 
 #include <chrono>
@@ -45,6 +48,7 @@ class br_rbc_gz_mecanum : public rclcpp::Node{
 
 		pubCmd = create_publisher<geometry_msgs::msg::Twist>("cmd_vel_out", 10);
 		pubOdom = create_publisher<nav_msgs::msg::Odometry>("odom_wheel", 10);
+		pubWheel = create_publisher<geometry_msgs::msg::Twist>("cmd_vel_wheel", 10);
 		subCmd = create_subscription<geometry_msgs::msg::Twist>(
 			"cmd_vel_in", 10,
 			[this](const geometry_msgs::msg::Twist::SharedPtr m){
@@ -81,6 +85,12 @@ class br_rbc_gz_mecanum : public rclcpp::Node{
 		Vel want;
 		if(bGot && (t - tLast).seconds() < f64Timeout) want = limitAxes(target, lim);
 		out = limitAccel(out, want, lim, dt);
+		// What the wheels are told, before the slip of the rollers
+		geometry_msgs::msg::Twist w;
+		w.linear.x = out.vx;
+		w.linear.y = out.vy;
+		w.angular.z = out.wz;
+		pubWheel->publish(w);
 		Vel o = applySlip(out, lim);
 		if(f64NoiseV > 0.0 || f64NoiseW > 0.0){
 			std::normal_distribution<double> nv(0.0, f64NoiseV > 0.0 ? f64NoiseV : 1.0);
@@ -153,6 +163,7 @@ class br_rbc_gz_mecanum : public rclcpp::Node{
 	double px = 0.0, py = 0.0, yaw = 0.0, lx = 0.0, ly = 0.0, lyaw = 0.0;
 	std::mt19937 gen;
 	rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr pubCmd;
+	rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr pubWheel;
 	rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr pubOdom;
 	rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr subCmd;
 	rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr subOdom;

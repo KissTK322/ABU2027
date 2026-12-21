@@ -20,7 +20,7 @@
 		core, 8 (all cores) is about 2.5 cores -->
 	<arg name="gui_threads" default="1"/>
 	<arg name="rviz" default="false"/>
-	<arg name="footprint_width" default="0.70"/>
+	<arg name="footprint_width" default="0.60"/>
 	<arg name="base_link_height" default="0.50"/>
 	<arg name="body_mesh" default="true"/>
 	<!-- camera false: no camera sensor, saves most of

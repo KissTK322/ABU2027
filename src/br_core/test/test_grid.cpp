@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <algorithm>
 #include <deque>
 #include <fstream>
 #include <sstream>
@@ -109,7 +110,10 @@ TEST(Grid, L1StripClearances){
 	Fixture f;
 	const Grid g = f.g(Team::Blue, Tier::L1);
 	EXPECT_EQ(g.at(cellAt(g, 1.625, 0.125)), '#');
-	EXPECT_EQ(g.at(cellAt(g, 1.875, 0.125)), '#');
+	// Clearance is robot_radius + margin = 0.35 m since the 0.60 m robot (was 0.45
+	// m): the cell at 1.875 is 0.375 m from the L2 wall, free now (a climb station
+	// cell)
+	EXPECT_EQ(g.at(cellAt(g, 1.875, 0.125)), 'C');
 	EXPECT_EQ(g.at(cellAt(g, 2.125, 0.125)), '.');
 	EXPECT_EQ(g.at(cellAt(g, 2.375, 0.125)), '.');
 	EXPECT_EQ(g.at(cellAt(g, 2.625, 0.125)), 'x');
@@ -122,7 +126,7 @@ TEST(Grid, L2PillarClearance){
 	for(int j = 0; j < g.ny(); ++j)
 		for(int i = 0; i < g.nx(); ++i){
 			const Vec2 c = g.centre(i, j);
-			if(std::hypot(c.x, c.y) < 0.135 + 0.40 - 1e-9){
+			if(std::hypot(c.x, c.y) < 0.135 + f.gp.footprintRadius() - 1e-9){
 				EXPECT_FALSE(g.traversable(i, j)) << i << "," << j;
 				++checked;
 			}
@@ -222,6 +226,12 @@ TEST(Grid, StairsAndRampEndpointsAreListedOnTheGround){
 	EXPECT_TRUE(stairs);
 }
 
+// Red is the mirror of Blue. The climb station marks 'C' are left out: a station
+// pose on a cell
+// border (since the 0.60 m robot the cell under it is free, so the tie rule of
+// nearestTraversable is not used)
+// goes to the cell on the other side for Red (cellOf rounds the same way in both
+// mirrored grids)
 TEST(Grid, RedIsTheMirrorOfBlue){
 	Fixture f;
 	for(Tier tier : {Tier::Ground, Tier::L1, Tier::L2}){
@@ -229,7 +239,10 @@ TEST(Grid, RedIsTheMirrorOfBlue){
 		ASSERT_EQ(b.nx(), r.nx());
 		for(int j = 0; j < b.ny(); ++j){
 			std::string rev(b.rows()[static_cast<size_t>(j)].rbegin(), b.rows()[static_cast<size_t>(j)].rend());
-			EXPECT_EQ(rev, r.rows()[static_cast<size_t>(j)]) << toString(tier) << " row " << j;
+			std::string red = r.rows()[static_cast<size_t>(j)];
+			std::replace(rev.begin(), rev.end(), 'C', '.');
+			std::replace(red.begin(), red.end(), 'C', '.');
+			EXPECT_EQ(rev, red) << toString(tier) << " row " << j;
 		}
 	}
 }
