@@ -116,8 +116,10 @@ FakeIrobTracker::FakeIrobTracker(const rclcpp::NodeOptions& options) : Node("fak
 	get_parameter("rate", f64Rate);
 	lastTime = this->now();
 	timer_ =
-		create_timer(
-			std::chrono::duration<double>(1.0 / f64Rate),
+		rclcpp::create_timer(
+			this,
+			this->get_clock(),
+			rclcpp::Duration::from_seconds(1.0 / f64Rate),
 			std::bind(
 				&FakeIrobTracker::fake_tick,
 				this)

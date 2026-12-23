@@ -13,6 +13,7 @@
 // ROS2 RCLCPP
 #include "rclcpp/serialization.hpp"
 #include "rclcpp/serialized_message.hpp"
+#include "rclcpp/version.h"
 #include "rosbag2_cpp/reader.hpp"
 #include "rosbag2_storage/serialized_bag_message.hpp"
 
@@ -28,6 +29,13 @@ using json = nlohmann::json;
 namespace fs = std::filesystem;
 
 #define REPLAY_MAX_ERR_MSGS 50		// bad messages tolerated before the bag counts as broken
+
+// Humble rosbag2 has time_stamp, Jazzy has recv_timestamp
+#if RCLCPP_VERSION_GTE(28, 0, 0)
+#define BAG_STAMP recv_timestamp
+#else
+#define BAG_STAMP time_stamp
+#endif
 
 static double web_round(double v, double step){
 	return std::round(v / step) * step;
@@ -190,10 +198,10 @@ bool web_replayBuild(const std::string &bag, const tReplayOpts &opts, json &out,
 		}
 		st.u64Messages++;
 		if(!t0Set){
-			t0 = msg->recv_timestamp;
+			t0 = msg->BAG_STAMP;
 			t0Set = true;
 		}
-		const double t = static_cast<double>(msg->recv_timestamp - t0) * 1e-9;
+		const double t = static_cast<double>(msg->BAG_STAMP - t0) * 1e-9;
 		tLast = std::max(tLast, t);
 		const std::string &topic = msg->topic_name;
 		const auto ty = types.find(topic);

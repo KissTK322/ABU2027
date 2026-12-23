@@ -9,7 +9,12 @@
 #include <vector>
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
+// Humble only has the .h
+#if __has_include(<cv_bridge/cv_bridge.hpp>)
 #include <cv_bridge/cv_bridge.hpp>
+#else
+#include <cv_bridge/cv_bridge.h>
+#endif
 #include <opencv2/imgproc.hpp>
 
 #include "br_interfaces/msg/sky_top.hpp"

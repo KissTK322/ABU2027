@@ -61,8 +61,10 @@ void FakeStartPanel::fake_startTimer(){
 	double f64Delay = 1.0;
 	get_parameter("delay_s", f64Delay);
 	timer_ =
-		create_timer(
-			std::chrono::duration<double>(std::max(f64Delay, 0.001)),
+		rclcpp::create_timer(
+			this,
+			this->get_clock(),
+			rclcpp::Duration::from_seconds(std::max(f64Delay, 0.001)),
 			std::bind(
 				&FakeStartPanel::fake_sendStart,
 				this)
