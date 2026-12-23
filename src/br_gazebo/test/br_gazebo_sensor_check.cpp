@@ -206,6 +206,8 @@ class br_rbc_gazebo_sensor_check : public rclcpp::Node{
 	}
 
 	void check_send(double vx, double wz){
+		f64CmdX = vx;
+		f64CmdW = wz;
 		geometry_msgs::msg::Twist msgCmd;
 		msgCmd.linear.x = vx;
 		msgCmd.angular.z = wz;
@@ -234,8 +236,14 @@ class br_rbc_gazebo_sensor_check : public rclcpp::Node{
 	// Sim time wait
 	bool check_wait(double sec){
 		const double end = f64Time + sec;
+		double next = f64Time + 0.1;
 		const auto t0 = std::chrono::steady_clock::now();
 		while(!bStop && f64Time < end - 1e-6){
+			// The limiter stops the robot after 0.5 s without a command
+			if(f64Time >= next){
+				check_send(f64CmdX, f64CmdW);
+				next = f64Time + 0.1;
+			}
 			rclcpp::spin_some(shared_from_this());
 			rclcpp::sleep_for(std::chrono::microseconds(500));
 			if(std::chrono::steady_clock::now() - t0 > std::chrono::seconds(60)){
@@ -246,9 +254,10 @@ class br_rbc_gazebo_sensor_check : public rclcpp::Node{
 		return !bStop;
 	}
 
-	// Puts the robot somewhere, it must stand (zero command)
+	// Puts the robot somewhere, it must stand (zero command, the limiter brakes with 1 m/s2)
 	bool check_place(double x, double y, double z, double yaw){
 		check_send(0.0, 0.0);
+		if(!check_wait(0.8)) return false;
 		if(!cliState->wait_for_service(std::chrono::seconds(5))){
 			check_result(false, "no service /gazebo/set_entity_state");
 			return false;
@@ -308,6 +317,7 @@ class br_rbc_gazebo_sensor_check : public rclcpp::Node{
 	void check_imu(){
 		char text[240];
 		if(!check_place(1.0, -4.2, 0.5, 0.0)) return;
+		check_wait(1.0); // br_gz_imu filters the jump
 		check_clear();
 		if(!check_wait(3.0)) return;
 		snprintf(text, sizeof(text), "imu at rest: acc x %.3f y %.3f z %.3f (noise %.3f) m/s2, gyro z %.5f rad/s, frame %s",
@@ -316,7 +326,7 @@ class br_rbc_gazebo_sensor_check : public rclcpp::Node{
 			&& std::fabs(gyroZ.mean()) < 0.005 && sImuFrame == "imu_link", text);
 		for(const double w : {1.0, -1.0}){
 			check_send(0.0, w);
-			check_wait(0.5);
+			check_wait(1.0);
 			check_clear();
 			check_wait(2.0);
 			snprintf(text, sizeof(text), "imu turning %+.1f rad/s: gyro x %.4f y %.4f z %.4f rad/s, acc z %.3f m/s2",
@@ -325,13 +335,12 @@ class br_rbc_gazebo_sensor_check : public rclcpp::Node{
 		}
 		check_send(0.0, 0.0);
 		check_wait(0.3);
-		// planar_move sets the speed in one step, the imu sees it as a very large acceleration
 		check_clear();
 		check_send(0.5, 0.0);
 		check_wait(0.5);
 		check_send(0.0, 0.0);
 		check_wait(0.3);
-		printf("INFO: imu, start and stop with 0.5 m/s in one step: peak %.1f m/s2\n", f64AccPeak);
+		printf("INFO: imu, start and stop with 0.5 m/s: peak %.1f m/s2\n", f64AccPeak);
 	}
 
 	void check_lidar(){
@@ -488,6 +497,7 @@ class br_rbc_gazebo_sensor_check : public rclcpp::Node{
 	std::shared_ptr<tf2_ros::TransformListener> tfListener;
 
 	std::string sMode, sOutDir, sImuFrame;
+	double f64CmdX = 0.0, f64CmdW = 0.0;
 	double f64Seconds = 10.0, f64SelfMax = 0.0, f64Time = 0.0, f64AccPeak = 0.0;
 	bool bLidar = true, bImu = true, bCamera = true, bKeep = false;
 	int i32Fail = 0;

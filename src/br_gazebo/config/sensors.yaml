@@ -6,6 +6,7 @@ lidar:
     mount_xyz: [0.0, 0.0, 0.0]   # placeholder, 0.50 m above the floor
     mount_rpy: [0.0, 0.0, 0.0]   # upright
 # The IMU is inside the lidar (WLR-722Z), xyz and rpy on lidar_link
+# Only for the TF and /imu_gz: /imu (br_gz_imu) is always level at base_link, keep rpy 0
 imu:
     mount_xyz: [0.0, 0.0, 0.0]   # placeholder
     mount_rpy: [0.0, 0.0, 0.0]   # placeholder

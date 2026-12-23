@@ -79,9 +79,11 @@
 		</visual>
 		</xacro:unless>
 		<collision>
-			<origin xyz="0 0 ${gap + H / 2.0 - Z}" rpy="0 0 0"/>
+			<!-- Starts 0.10 m over the floor, on the ramp the tilted box
+				would scrape on the ground at the lower end -->
+			<origin xyz="0 0 ${(0.10 + gap + H) / 2.0 - Z}" rpy="0 0 0"/>
 			<geometry>
-				<box size="${W} ${W} ${H}"/>
+				<box size="${W} ${W} ${gap + H - 0.10}"/>
 			</geometry>
 		</collision>
 	</link>
@@ -229,7 +231,7 @@
 			</imu>
 			<plugin name="br_imu" filename="libgazebo_ros_imu_sensor.so">
 				<ros>
-					<remapping>~/out:=/imu</remapping>
+					<remapping>~/out:=/imu_gz</remapping>
 				</ros>
 				<frame_name>imu_link</frame_name>
 			</plugin>
@@ -268,9 +270,16 @@
 	</xacro:if>
 
 	<!-- No gravity: the body floats 0.02 m over the floor, so there is no
-		friction. br_gz does the same, the height comes in step C -->
+		friction. br_gz does the same, br_gazebo_terrain sets the height -->
 	<gazebo reference="base_link">
 		<turnGravityOff>true</turnGravityOff>
+	</gazebo>
+
+	<!-- z, roll and pitch on the ramp, L1 and L2, and /odom_fast for the IMU -->
+	<gazebo>
+		<plugin name="br_gazebo_terrain" filename="libbr_gazebo_terrain.so">
+			<base_link_height>${Z}</base_link_height>
+		</plugin>
 	</gazebo>
 
 	<!-- cmd_vel (body frame) -> velocity of the model.

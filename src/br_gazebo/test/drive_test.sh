@@ -1,6 +1,6 @@
 #!/bin/bash
 # Headless test of br_gazebo: gzserver + robot + br_gazebo_drive_check
-# usage: drive_test.sh drive|spawn|topics|stop|room|sensors <path of br_gazebo_drive_check> [launch arguments]
+# usage: drive_test.sh drive|spawn|topics|stop|limits|ramp|room|sensors <path of br_gazebo_drive_check> [launch arguments]
 MODE=${1:-drive}
 CHECK=$2
 shift 2
@@ -8,8 +8,8 @@ LOG=$(mktemp -d /tmp/br_gazebo_${MODE}_XXXXXX)
 HERE=$(cd "$(dirname "$0")" && pwd)
 FAIL=0
 PGIDS=""
-# The drive tests need no sensors
-SENSORS=(lidar_mode:=none imu:=false camera:=false)
+# The drive tests need no sensors and no limits
+SENSORS=(lidar_mode:=none imu:=false camera:=false drive_model:=ideal)
 declare -A PIDS
 
 # Stop everything we started, by process group only.
@@ -63,6 +63,23 @@ case $MODE in
 		;;
 	topics)
 		run_one 7 cmd_vel_topic:=/cmd_vel_limited odom_topic:=/odom_truth odom_tf:=false "$@" -- mode:=topics cmd_vel_topic:=/cmd_vel_limited odom_topic:=/odom_truth odom_tf:=false
+		;;
+	limits)
+		SENSORS=(lidar_mode:=none camera:=false)
+		CHECK=$(dirname "$CHECK")/br_gazebo_ramp_check
+		run_one 12 "$@" -- mode:=limits
+		;;
+	ramp)
+		# Every odometry source over the same route, Red and the climbs
+		SENSORS=(lidar_mode:=none camera:=false)
+		CHECK=$(dirname "$CHECK")/br_gazebo_ramp_check
+		n=20
+		for src in wheel ekf mecanum deadwheel fused; do
+			run_one $n odom_source:=$src "$@" -- mode:=route odom_check:=/odom_$src
+			n=$((n + 1))
+		done
+		run_one 25 team:=red "$@" -- mode:=route side:=-1.0
+		run_one 26 "$@" -- mode:=climbs
 		;;
 	room|sensors)
 		SENSORS=()

@@ -9,6 +9,11 @@ add_compile_options(-Wall -Wextra -Wpedantic)
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
+find_package(Eigen3 REQUIRED)
+# Gazebo Classic is not on Jazzy, then the plugin is not built
+find_package(gazebo_ros QUIET)
 
 add_executable(br_gazebo_cloud
 	src/br_gazebo_cloud.cpp
@@ -25,19 +30,50 @@ install(
 	DESTINATION lib/${PROJECT_NAME}
 )
 
-# The meshes stay in the source folder of br_gz, no second copy.
+if(gazebo_ros_FOUND)
+	find_package(gazebo_dev REQUIRED)
+	add_library(br_gazebo_terrain SHARED
+		src/br_gazebo_terrain.cpp
+	)
+	ament_target_dependencies(br_gazebo_terrain SYSTEM gazebo_dev rclcpp nav_msgs)
+	install(TARGETS br_gazebo_terrain DESTINATION lib)
+endif()
+
+# The meshes, the drive nodes (plain ROS, no gz) and their
+# params stay in the source folder of br_gz, no second copy.
 # No find_package for br_gz: it needs Gazebo Harmonic
 set(BR_GZ_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../br_gz)
-set(BR_GZ_MESHES
+set(BR_GZ_FILES
 	${BR_GZ_DIR}/meshes/br_body.obj
 	${BR_GZ_DIR}/meshes/br_body.mtl
 	${BR_GZ_DIR}/models/abu2027/meshes/ABU_Robocon_2027_Gamefield.obj
 	${BR_GZ_DIR}/models/abu2027/meshes/ABU_Robocon_2027_Gamefield.mtl
+	${BR_GZ_DIR}/src/br_gz_mecanum.cpp
+	${BR_GZ_DIR}/src/br_gz_wheel_odom.cpp
+	${BR_GZ_DIR}/src/br_gz_dead_wheel_odom.cpp
+	${BR_GZ_DIR}/src/br_gz_imu.cpp
+	${BR_GZ_DIR}/config/mecanum_a.yaml
+	${BR_GZ_DIR}/config/mecanum_map.yaml
+	${BR_GZ_DIR}/config/wheel_odom.yaml
+	${BR_GZ_DIR}/config/dead_wheel.yaml
+	${BR_GZ_DIR}/config/ekf_sim.yaml
+	${BR_GZ_DIR}/config/ekf_fused.yaml
 )
-foreach(mesh ${BR_GZ_MESHES})
-	if(NOT EXISTS ${mesh})
-		message(FATAL_ERROR "br_gazebo: mesh not found: ${mesh}\nThe meshes come from the br_gz source folder, put br_gz next to br_gazebo")
+foreach(file ${BR_GZ_FILES})
+	if(NOT EXISTS ${file})
+		message(FATAL_ERROR "br_gazebo: file not found: ${file}\nIt comes from the br_gz source folder, put br_gz next to br_gazebo")
 	endif()
+endforeach()
+
+# Limiter, wheel odometries and IMU of br_gz, same code for both sims
+foreach(name br_gz_mecanum br_gz_wheel_odom br_gz_dead_wheel_odom br_gz_imu)
+	add_executable(${name} ${BR_GZ_DIR}/src/${name}.cpp)
+	ament_target_dependencies(${name} rclcpp geometry_msgs nav_msgs sensor_msgs)
+	target_link_libraries(${name} Eigen3::Eigen)
+	install(TARGETS ${name} DESTINATION lib/${PROJECT_NAME})
+endforeach()
+foreach(name mecanum_a mecanum_map wheel_odom dead_wheel ekf_sim ekf_fused)
+	install(FILES ${BR_GZ_DIR}/config/${name}.yaml DESTINATION share/${PROJECT_NAME}/config)
 endforeach()
 
 install(
@@ -53,15 +89,19 @@ install(
 	DESTINATION share/${PROJECT_NAME}
 )
 
-# GAZEBO_MODEL_PATH for model://
+# GAZEBO_MODEL_PATH for model://, GAZEBO_PLUGIN_PATH for the terrain plugin
 ament_environment_hooks(env-hooks/br_gazebo.dsv)
 
 if(BUILD_TESTING)
+	# Unit tests of the shared formulas
+	find_package(ament_cmake_gtest REQUIRED)
+	foreach(name test_mecanum_limits test_dead_wheel_model)
+		ament_add_gtest(${name} ${BR_GZ_DIR}/test/${name}.cpp)
+	endforeach()
+
 	# Gazebo Classic is not on Jazzy, then there is nothing to test
 	find_package(gazebo_msgs QUIET)
 	if(gazebo_msgs_FOUND)
-		find_package(geometry_msgs REQUIRED)
-		find_package(nav_msgs REQUIRED)
 		find_package(rosgraph_msgs REQUIRED)
 		find_package(tf2_ros REQUIRED)
 
@@ -95,7 +135,20 @@ if(BUILD_TESTING)
 			tf2_ros
 		)
 
-		foreach(mode drive spawn topics stop room sensors)
+		# Limiter, ramp, tiers and wheel odometries
+		add_executable(br_gazebo_ramp_check
+			test/br_gazebo_ramp_check.cpp
+		)
+
+		ament_target_dependencies(
+			br_gazebo_ramp_check
+			rclcpp
+			geometry_msgs
+			nav_msgs
+			sensor_msgs
+		)
+
+		foreach(mode drive spawn topics stop limits ramp room sensors)
 			add_test(
 				NAME gazebo_${mode}
 				COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test/drive_test.sh ${mode} $<TARGET_FILE:br_gazebo_drive_check>

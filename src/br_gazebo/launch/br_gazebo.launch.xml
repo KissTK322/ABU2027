@@ -1,5 +1,5 @@
 <!-- BR in the ABU 2027 field, Gazebo Classic 11:
-	world, robot, sensors, static map -> odom, RViz. Same arguments as br_gz.launch.xml
+	world, robot, sensors, drive limits, wheel odometry, static map -> odom, RViz. Same arguments as br_gz.launch.xml
 	team blue|red, zone A|B (start_A, start_B) or R (L1_retry, on L1)
 	gui:=true also opens the Gazebo window (gzclient)
 	spawn pose = config/spawn.yaml -->
@@ -25,8 +25,17 @@
 	<!-- s, 0 is enough: spawn_entity.py waits for the world -->
 	<arg name="spawn_delay" default="0.0"/>
 	<arg name="static_map_odom" default="true"/>
-	<!-- planar_move topics. To put a limiter in front: cmd_vel_topic := its output.
-		odom_tf false: planar_move sends no odom -> base_link -->
+	<!-- drive_model mecanum_a: cmd_vel_topic -> br_gz_mecanum (limits, slip, stops after 0.5 s
+		without a command) -> /cmd_vel_limited -> planar_move. ideal: straight to planar_move -->
+	<arg name="drive_model" default="mecanum_a"/>
+	<arg name="mecanum_params" default="$(find-pkg-share br_gazebo)/config/mecanum_a.yaml"/>
+	<!-- Wheel odometry, same names as br_drive_gz: wheel (or truth_wheel) /odom_wheel, ekf /odom_ekf, mecanum
+		/odom_mecanum, deadwheel /odom_deadwheel, fused /odom_fused, none. All but deadwheel need mecanum_a -->
+	<arg name="odom_source" default="wheel"/>
+	<arg name="wheel_odom_params" default="$(find-pkg-share br_gazebo)/config/wheel_odom.yaml"/>
+	<arg name="dead_wheel_params" default="$(find-pkg-share br_gazebo)/config/dead_wheel.yaml"/>
+	<arg name="ekf_fused_params" default="$(find-pkg-share br_gazebo)/config/ekf_fused.yaml"/>
+	<!-- odom_tf false: planar_move sends no odom -> base_link -->
 	<arg name="cmd_vel_topic" default="/cmd_vel"/>
 	<arg name="odom_topic" default="/odom"/>
 	<arg name="odom_tf" default="true"/>
@@ -44,6 +53,9 @@
 	<let name="spawn_z" value="$(eval '$(var base_link_height) + (0.6 if &quot;$(var zone)&quot; == &quot;R&quot; else 0.0)')"/>
 	<let name="spawn_yaw" value="$(eval '-1.57079633 if &quot;$(var zone)&quot; == &quot;R&quot; else 1.57079633')"/>
 
+	<let name="planar_topic" value="$(eval '&quot;$(var cmd_vel_topic)&quot; if &quot;$(var drive_model)&quot; == &quot;ideal&quot; else &quot;/cmd_vel_limited&quot;')"/>
+
+	<set_env name="GAZEBO_PLUGIN_PATH" value="$(find-pkg-prefix br_gazebo)/lib:$(env GAZEBO_PLUGIN_PATH '')"/>
 	<set_env name="GAZEBO_MODEL_PATH" value="$(find-pkg-share br_gazebo)/models:$(env GAZEBO_MODEL_PATH '')"/>
 	<!-- No model download from the internet -->
 	<set_env name="GAZEBO_MODEL_DATABASE_URI" value=""/>
@@ -57,13 +69,50 @@
 	<!-- Robot model -->
 	<node pkg="robot_state_publisher" exec="robot_state_publisher" name="robot_state_publisher" output="screen">
 		<param name="use_sim_time" value="true"/>
-		<param name="robot_description" type="str" value="$(command 'xacro $(find-pkg-share br_gazebo)/urdf/br.urdf.xacro footprint_width:=$(var footprint_width) base_link_height:=$(var base_link_height) body_mesh:=$(var body_mesh) cmd_vel_topic:=$(var cmd_vel_topic) odom_topic:=$(var odom_topic) odom_tf:=$(var odom_tf) drive_rate:=$(var drive_rate) lidar_mode:=$(var lidar_mode) lidar_type:=$(var lidar_type) imu:=$(var imu) camera:=$(var camera) sensor_params:=$(var sensor_params)')"/>
+		<param name="robot_description" type="str" value="$(command 'xacro $(find-pkg-share br_gazebo)/urdf/br.urdf.xacro footprint_width:=$(var footprint_width) base_link_height:=$(var base_link_height) body_mesh:=$(var body_mesh) cmd_vel_topic:=$(var planar_topic) odom_topic:=$(var odom_topic) odom_tf:=$(var odom_tf) drive_rate:=$(var drive_rate) lidar_mode:=$(var lidar_mode) lidar_type:=$(var lidar_type) imu:=$(var imu) camera:=$(var camera) sensor_params:=$(var sensor_params)')"/>
 	</node>
 
 	<timer period="$(var spawn_delay)">
 		<node pkg="gazebo_ros" exec="spawn_entity.py" name="spawn_br" output="screen"
 			args="-entity br -topic /robot_description -x $(var spawn_x) -y $(var spawn_y) -z $(var spawn_z) -Y $(var spawn_yaw) -timeout 60"/>
 	</timer>
+
+	<!-- Limits of the mecanum drive, also /odom_wheel and /cmd_vel_wheel -->
+	<node pkg="br_gazebo" exec="br_gz_mecanum" name="br_gz_mecanum" output="screen" unless="$(eval '&quot;$(var drive_model)&quot; == &quot;ideal&quot;')">
+		<param from="$(var mecanum_params)"/>
+		<param name="use_sim_time" value="true"/>
+		<remap from="cmd_vel_in" to="$(var cmd_vel_topic)"/>
+		<remap from="cmd_vel_out" to="/cmd_vel_limited"/>
+		<remap from="odom" to="$(var odom_topic)"/>
+	</node>
+
+	<!-- /imu from the true motion (/odom_fast) like br_gz, the Gazebo sensor is /imu_gz: it
+		does not see the ramp and has peaks when planar_move changes the speed -->
+	<node pkg="br_gazebo" exec="br_gz_imu" name="br_gz_imu" output="screen" if="$(var imu)">
+		<param name="use_sim_time" value="true"/>
+	</node>
+
+	<!-- Wheel odometry with errors, see odom_source -->
+	<node pkg="br_gazebo" exec="br_gz_wheel_odom" name="br_gz_wheel_odom" output="screen" if="$(eval '&quot;$(var odom_source)&quot; in (&quot;mecanum&quot;, &quot;fused&quot;)')">
+		<param from="$(var wheel_odom_params)"/>
+		<param name="use_sim_time" value="true"/>
+		<remap from="odom" to="$(var odom_topic)"/>
+	</node>
+	<node pkg="br_gazebo" exec="br_gz_dead_wheel_odom" name="br_gz_dead_wheel_odom" output="screen" if="$(eval '&quot;$(var odom_source)&quot; in (&quot;deadwheel&quot;, &quot;fused&quot;)')">
+		<param from="$(var dead_wheel_params)"/>
+		<param name="use_sim_time" value="true"/>
+		<remap from="odom" to="$(var odom_topic)"/>
+	</node>
+	<node pkg="robot_localization" exec="ekf_node" name="ekf_filter_node" output="screen" if="$(eval '&quot;$(var odom_source)&quot; == &quot;ekf&quot;')">
+		<param from="$(find-pkg-share br_gazebo)/config/ekf_sim.yaml"/>
+		<param name="use_sim_time" value="true"/>
+		<remap from="odometry/filtered" to="/odom_ekf"/>
+	</node>
+	<node pkg="robot_localization" exec="ekf_node" name="ekf_filter_node" output="screen" if="$(eval '&quot;$(var odom_source)&quot; == &quot;fused&quot;')">
+		<param from="$(var ekf_fused_params)"/>
+		<param name="use_sim_time" value="true"/>
+		<remap from="odometry/filtered" to="/odom_fused"/>
+	</node>
 
 	<!-- The angles of gpu_ray are one beam off, /cloud_gpu -> /cloud_raw -->
 	<node pkg="br_gazebo" exec="br_gazebo_cloud" name="br_gazebo_cloud" output="screen" if="$(eval '&quot;$(var lidar_mode)&quot; == &quot;3d&quot; and &quot;$(var lidar_type)&quot; == &quot;gpu_ray&quot;')">
