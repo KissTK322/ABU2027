@@ -85,6 +85,10 @@ Environment order: `/opt/ros/jazzy/setup.bash`, then `~/br_stack/carto_ws/env_ca
   (`br_gz_mech`); Cartographer + br_autonomy inside Gazebo in one launch.
 - Web: 3D replay page; Start/Retry/Freeze buttons and the phone layout were not clicked through.
 - Launcher: zenity dialogs and the RViz/Gazebo windows were not opened during tests.
+- Before we play L2 (`max_tier: L2`): fix the Mustika wait time in `ActionModel::mustikaFetch` (`br_core/src/action_model.cpp`).
+  It always counts the full 25 s and does not take off the time the TR is already fetching (planner says 31.9 s, real is
+  about 9.8 s). It can pick the wrong next task. This is why the L2 golden went 605 -> 560 with the 0.60 m robot.
+  Fix it together with new planner tuning: the fix alone made the mean L2 score lower in most cases. L1 is not affected.
 
 ## Update 2026-12-21
 - Real robot: Orange Pi 4 Pro (Allwinner A733, NPU 3 TOPS Vivante, use the Vivante/ACUITY SDK, not RKNN), Ubuntu 22.04

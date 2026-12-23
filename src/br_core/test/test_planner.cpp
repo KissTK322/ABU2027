@@ -81,6 +81,33 @@ TEST(Planner, EndgameParks){
 	EXPECT_EQ(d.action.type, ActionType::Park) << d.why;
 }
 
+// (6) On L2, nothing carried, Mustika done: climb down only if the plan still scores
+TEST(Planner, NoClimbWithoutPoints){
+	Fixture f;
+	WorldState w = f.world();
+	w.br.tier = Tier::L2;
+	w.br.pose = {0.0, -0.75, 0.0};
+	w.mandate_met = true;
+	w.mustika = MustikaState::Enshrined;
+	w.transfer.earth = 0;
+	w.transfer.sky = 0;
+
+	// time left for pick and place
+	w.t = 100;
+	const Decision early = TaskPlanner(f.params, f.model).decide(w);
+	EXPECT_EQ(early.action.type, ActionType::ClimbDown) << early.why;
+	EXPECT_GT(early.value, 0.0) << early.why;
+
+	// late the climb fits but wins nothing, so stay
+	for(double t = 150; t < 174; t += 0.25){
+		w.t = t;
+		const Decision d = TaskPlanner(f.params, f.model).decide(w);
+		if(d.action.type == ActionType::ClimbDown){
+			EXPECT_GT(d.value, 0.0) << "t " << t << ": " << d.why;
+		}
+	}
+}
+
 // (6) every returned action passes checkLegal, over a full simulated match, every
 // strategy
 TEST(Planner, EveryActionLegalOverRollout){

@@ -260,12 +260,18 @@ class BrFake : public ::testing::Test{
 		const char* envImpl = getenv("BR_TEST_TRAJ_IMPL");
 		if(envImpl && std::string(envImpl) == "irob"){
 			sTrajImpl = "irob";
-			// E12 python node, needs the local patch and numpy / transforms3d
-			const int ret = system("ros2 pkg executables irob_trajectory_maker 2>/dev/null | grep -q irob_trajectory_maker.py"
-				" && python3 -c 'import numpy, transforms3d' 2>/dev/null");
-			if(ret != 0) sSkipReason = "irob_trajectory_maker or numpy / transforms3d not available";
+			// E12 python node, needs the local patch and these python modules
+			if(system("ros2 pkg executables irob_trajectory_maker 2>/dev/null | grep -q irob_trajectory_maker.py") != 0)
+				sSkipReason = "irob_trajectory_maker not available";
+			for(const std::string sModule : {"numpy", "transforms3d", "ccma"}){
+				if(system(("python3 -c 'import " + sModule + "' 2>/dev/null").c_str()) != 0)
+					sSkipReason += (sSkipReason.empty() ? "" : ", ") + ("python module " + sModule + " is missing");
+			}
 		}
-		if(!sSkipReason.empty()) return;
+		if(!sSkipReason.empty()){
+			fprintf(stderr, "skip: %s\n", sSkipReason.c_str()); // gtest on Humble does not print it
+			return;
+		}
 
 		bLaunched = startLaunch();
 	}

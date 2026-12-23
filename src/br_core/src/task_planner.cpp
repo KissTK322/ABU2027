@@ -326,7 +326,10 @@ Decision TaskPlanner::searchDecision(const WorldState& root, int depth){
 		}
 		return d;
 	}
-	if(best.value < -1e-9){  // nothing productive left (every sequence loses value): stand down
+	// A climb that wins no points is not worth it. Depth 1 cannot see past the climb
+	const ActionType first = best.plan.front().type;
+	const bool idle_climb = depth > 1 && best.value < 1e-9 && (first == ActionType::ClimbUp || first == ActionType::ClimbDown);
+	if(best.value < -1e-9 || idle_climb){  // nothing productive left: stand down
 		d = parkDecision(root, "no sequence with positive value");
 		d.nodes = best.nodes;
 		return d;
