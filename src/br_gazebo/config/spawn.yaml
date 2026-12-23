@@ -1,0 +1,12 @@
+# Start poses of the BR in the field frame (map), from
+# br_core/config/field_2027.yaml, same as br_gz.
+# br_gazebo.launch.xml has the same numbers, test/drive_test.sh checks them.
+spawn:
+    blue:
+        start_A: {x: 4.35, y: -5.15, yaw: 1.57079633}
+        start_B: {x: 5.15, y: -5.15, yaw: 1.57079633}
+        L1_retry: {x: 1.85, y: 2.62, yaw: -1.57079633}
+    red:
+        start_A: {x: -4.35, y: -5.15, yaw: 1.57079633}
+        start_B: {x: -5.15, y: -5.15, yaw: 1.57079633}
+        L1_retry: {x: -1.85, y: 2.62, yaw: -1.57079633}

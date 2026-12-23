@@ -1,0 +1,68 @@
+<!-- BR in the ABU 2027 field, Gazebo Classic 11:
+	world, robot, static map -> odom, RViz. Same arguments as br_gz.launch.xml
+	team blue|red, zone A|B (start_A, start_B) or R (L1_retry, on L1)
+	gui:=true also opens the Gazebo window (gzclient)
+	spawn pose = config/spawn.yaml -->
+<launch>
+	<arg name="team" default="blue"/>
+	<arg name="zone" default="B"/>
+	<arg name="gui" default="false"/>
+	<arg name="rviz" default="false"/>
+	<arg name="footprint_width" default="0.60"/>
+	<arg name="base_link_height" default="0.50"/>
+	<arg name="body_mesh" default="true"/>
+	<!-- true: llvmpipe, for a PC without a GPU -->
+	<arg name="software_render" default="false"/>
+	<arg name="static_map_odom" default="true"/>
+	<!-- planar_move topics. To put a limiter in front: cmd_vel_topic := its output.
+		odom_tf false: planar_move sends no odom -> base_link -->
+	<arg name="cmd_vel_topic" default="/cmd_vel"/>
+	<arg name="odom_topic" default="/odom"/>
+	<arg name="odom_tf" default="true"/>
+	<arg name="drive_rate" default="50.0"/>
+	<arg name="world" default="$(find-pkg-share br_gazebo)/worlds/abu_2027.world"/>
+	<arg name="gazebo_param_dir" default="$(find-pkg-share br_gazebo)/config/gazebo.yaml"/>
+	<arg name="rviz_config" default="$(find-pkg-share br_gazebo)/rviz/br_gazebo.rviz"/>
+
+	<!-- Start pose, blue values of start_A / start_B, red is mirrored in x -->
+	<!-- zone R is the L1 retry zone (1.85, 2.62, yaw -pi/2) on the L1 floor -->
+	<let name="spawn_x" value="$(eval '(1.0 if &quot;$(var team)&quot; == &quot;blue&quot; else -1.0) * (1.85 if &quot;$(var zone)&quot; == &quot;R&quot; else (4.35 if &quot;$(var zone)&quot; == &quot;A&quot; else 5.15))')"/>
+	<let name="spawn_y" value="$(eval '2.62 if &quot;$(var zone)&quot; == &quot;R&quot; else -5.15')"/>
+	<let name="spawn_z" value="$(eval '$(var base_link_height) + (0.6 if &quot;$(var zone)&quot; == &quot;R&quot; else 0.0)')"/>
+	<let name="spawn_yaw" value="$(eval '-1.57079633 if &quot;$(var zone)&quot; == &quot;R&quot; else 1.57079633')"/>
+
+	<set_env name="GAZEBO_MODEL_PATH" value="$(find-pkg-share br_gazebo)/models:$(env GAZEBO_MODEL_PATH '')"/>
+	<!-- No model download from the internet -->
+	<set_env name="GAZEBO_MODEL_DATABASE_URI" value=""/>
+
+	<set_env name="LIBGL_ALWAYS_SOFTWARE" value="1" if="$(var software_render)"/>
+	<executable cmd="gzserver $(var world) -s libgazebo_ros_init.so -s libgazebo_ros_factory.so --ros-args --params-file $(var gazebo_param_dir)" output="screen"/>
+	<executable cmd="gzclient" output="screen" if="$(var gui)"/>
+
+	<!-- Robot model -->
+	<node pkg="robot_state_publisher" exec="robot_state_publisher" name="robot_state_publisher" output="screen">
+		<param name="use_sim_time" value="true"/>
+		<param name="robot_description" type="str" value="$(command 'xacro $(find-pkg-share br_gazebo)/urdf/br.urdf.xacro footprint_width:=$(var footprint_width) base_link_height:=$(var base_link_height) body_mesh:=$(var body_mesh) cmd_vel_topic:=$(var cmd_vel_topic) odom_topic:=$(var odom_topic) odom_tf:=$(var odom_tf) drive_rate:=$(var drive_rate)')"/>
+	</node>
+
+	<!-- Waits for the world by itself -->
+	<node pkg="gazebo_ros" exec="spawn_entity.py" name="spawn_br" output="screen"
+		args="-entity br -topic /robot_description -x $(var spawn_x) -y $(var spawn_y) -z $(var spawn_z) -Y $(var spawn_yaw) -timeout 60"/>
+
+	<!-- The odometry of planar_move is in the field frame, so map
+		-> odom is identity until a localization replaces it -->
+	<node pkg="tf2_ros" exec="static_transform_publisher" name="map_to_odom" if="$(var static_map_odom)"
+		args="--frame-id map --child-frame-id odom">
+		<param name="use_sim_time" value="true"/>
+	</node>
+
+	<group if="$(var rviz)">
+		<node pkg="robot_state_publisher" exec="robot_state_publisher" name="field_state_publisher" namespace="field">
+			<param name="use_sim_time" value="true"/>
+			<param name="robot_description" type="str" value="$(command 'cat $(find-pkg-share br_gazebo)/urdf/field.urdf')"/>
+		</node>
+		<node pkg="rviz2" exec="rviz2" name="rviz2" args="-d $(var rviz_config)" output="screen">
+			<param name="use_sim_time" value="true"/>
+		</node>
+	</group>
+</launch>

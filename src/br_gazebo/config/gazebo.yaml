@@ -1,0 +1,5 @@
+# gazebo_ros node of gzserver
+/gazebo:
+    ros__parameters:
+        # /clock rate in Hz, the default 10 is too slow for the 50 ms loops
+        publish_rate: 200.0

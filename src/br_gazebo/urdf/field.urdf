@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!-- Field mesh for RViz only, the link is the map frame itself -->
+<robot name="field">
+	<link name="map">
+		<visual>
+			<geometry>
+				<mesh filename="package://br_gazebo/models/br_field/meshes/ABU_Robocon_2027_Gamefield.obj" scale="0.01 0.01 0.01"/>
+			</geometry>
+		</visual>
+	</link>
+</robot>

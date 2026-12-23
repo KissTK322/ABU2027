@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<!-- Mustika ball, 0.21 m sphere, white with a blue
+	and a yellow band, the origin is the ball centre -->
+<sdf version="1.7">
+  <model name="mustika">
+    <static>true</static>
+    <!-- Classic has no ellipsoid, the bands are thin cylinders -->
+    <link name="body">
+      <visual name="ball">
+        <geometry><sphere><radius>0.105</radius></sphere></geometry>
+        <material>
+          <ambient>0.96 0.96 0.94 1</ambient>
+          <diffuse>0.96 0.96 0.94 1</diffuse>
+        </material>
+      </visual>
+      <visual name="blue_band">
+        <geometry><cylinder><radius>0.108</radius><length>0.03</length></cylinder></geometry>
+        <material>
+          <ambient>0.19 0.23 0.59 1</ambient>
+          <diffuse>0.19 0.23 0.59 1</diffuse>
+        </material>
+      </visual>
+      <visual name="yellow_band">
+        <pose>0 0 0 1.0472 0 0</pose>
+        <geometry><cylinder><radius>0.108</radius><length>0.03</length></cylinder></geometry>
+        <material>
+          <ambient>0.95 0.78 0.15 1</ambient>
+          <diffuse>0.95 0.78 0.15 1</diffuse>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>

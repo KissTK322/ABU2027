@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<!-- Earth block, 0.35 m cube, blue team. The model origin is the cube centre -->
+<sdf version="1.7">
+  <model name="earth_blue">
+    <static>true</static>
+    <!-- Visual only: the blocks are not simulated, so the BR can
+    	drive through them (the pick, place and deliveries are fake) -->
+    <link name="body">
+      <visual name="visual">
+        <geometry><box><size>0.35 0.35 0.35</size></box></geometry>
+        <material>
+          <ambient>0.19 0.23 0.59 1</ambient>
+          <diffuse>0.19 0.23 0.59 1</diffuse>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>

@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<!-- ABU Robocon 2027 field, mesh in cm, scale 0.01. The name is not
+	abu2027, the seniors' package has a model with that name -->
+<sdf version="1.7">
+  <model name="br_field">
+    <static>true</static>
+    <link name="body">
+      <!-- Visual only. Collision is in the world file -->
+      <visual name="visual">
+        <geometry>
+          <mesh>
+            <uri>model://br_field/meshes/ABU_Robocon_2027_Gamefield.obj</uri>
+            <scale>0.01 0.01 0.01</scale>
+          </mesh>
+        </geometry>
+      </visual>
+    </link>
+  </model>
+</sdf>

@@ -1,0 +1,192 @@
+<?xml version="1.0"?>
+<!-- ABU Robocon 2027 field for the BR (Gazebo Classic 11).
+	Same floor, walls and blocks as worlds/abu_2027.sdf of br_gz
+	Frame: x toward Blue, y toward the Mustika end, z up -->
+<sdf version="1.7">
+  <world name="abu_2027">
+    <!-- 400 steps per s: 50 Hz and 200 Hz are whole numbers of steps.
+    	The robot is moved by planar_move, nothing else moves -->
+    <physics name="fast" type="ode">
+      <max_step_size>0.0025</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+      <real_time_update_rate>400</real_time_update_rate>
+    </physics>
+
+    <!-- /gazebo/model_states and the set_entity_state service -->
+    <plugin name="gazebo_ros_state" filename="libgazebo_ros_state.so">
+      <ros>
+        <namespace>/gazebo</namespace>
+      </ros>
+      <update_rate>50.0</update_rate>
+    </plugin>
+
+    <gui>
+      <camera name="user_camera">
+        <pose>9.5 -11.5 9.0 0 0.58 2.27</pose>
+      </camera>
+    </gui>
+
+    <gravity>0 0 -9.8</gravity>
+    <scene>
+      <ambient>0.5 0.5 0.5 1</ambient>
+      <background>0.7 0.7 0.7 1</background>
+      <shadows>false</shadows>
+    </scene>
+
+    <light type="directional" name="sun">
+      <cast_shadows>false</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.8 0.8 0.8 1</diffuse>
+      <specular>0.1 0.1 0.1 1</specular>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
+
+    <!-- Floor and outer walls, collision only (the
+    	field mesh has the visuals, floor top at z = 0) -->
+    <model name="floor">
+      <static>true</static>
+      <link name="body">
+        <collision name="floor">
+          <geometry><plane><normal>0 0 1</normal><size>40 40</size></plane></geometry>
+        </collision>
+        <visual name="outside">
+          <pose>0 0 -0.12 0 0 0</pose>
+          <geometry><plane><normal>0 0 1</normal><size>40 40</size></plane></geometry>
+          <material>
+            <ambient>0.45 0.45 0.45 1</ambient>
+            <diffuse>0.45 0.45 0.45 1</diffuse>
+          </material>
+        </visual>
+        <collision name="wall_east">
+          <pose>5.55 0 0.5 0 0 0</pose>
+          <geometry><box><size>0.1 11.2 1.0</size></box></geometry>
+        </collision>
+        <collision name="wall_west">
+          <pose>-5.55 0 0.5 0 0 0</pose>
+          <geometry><box><size>0.1 11.2 1.0</size></box></geometry>
+        </collision>
+        <collision name="wall_north">
+          <pose>0 5.55 0.5 0 0 0</pose>
+          <geometry><box><size>11.2 0.1 1.0</size></box></geometry>
+        </collision>
+        <collision name="wall_south">
+          <pose>0 -5.55 0.5 0 0 0</pose>
+          <geometry><box><size>11.2 0.1 1.0</size></box></geometry>
+        </collision>
+      </link>
+    </model>
+
+
+    <!-- Tier side walls, collision only (the field mesh has the
+    	visuals). They are the sides of the solid blocks, so the BR
+         cannot drive through them from the tier below: L1 block
+         0.6 m high (the L1 face also bounds the ramp on one side),
+         L2 block 0.9 m high. A robot standing on the tier (body 0.02
+         m above its floor) is not blocked by its own tier wall.
+         The ramp, the Transfer Area gate and the
+         other side of the ramp are free (no wall) -->
+    <model name="tier_walls">
+      <static>true</static>
+      <link name="body">
+        <!-- L1 block, 6 x 6 m, outer face at +-3, the wall boxes are inside the block -->
+        <collision name="l1_north"><pose>0 2.98 0.3 0 0 0</pose><geometry><box><size>6 0.04 0.6</size></box></geometry></collision>
+        <collision name="l1_south"><pose>0 -2.98 0.3 0 0 0</pose><geometry><box><size>6 0.04 0.6</size></box></geometry></collision>
+        <collision name="l1_east"><pose>2.98 0 0.3 0 0 0</pose><geometry><box><size>0.04 6 0.6</size></box></geometry></collision>
+        <collision name="l1_west"><pose>-2.98 0 0.3 0 0 0</pose><geometry><box><size>0.04 6 0.6</size></box></geometry></collision>
+        <!-- Front of the stairs of the ramp column x 3 .. 4 (y = -2.7), both sides -->
+        <collision name="stairs_east_front"><pose>3.5 -2.68 0.3 0 0 0</pose><geometry><box><size>1 0.04 0.6</size></box></geometry></collision>
+        <collision name="stairs_west_front"><pose>-3.5 -2.68 0.3 0 0 0</pose><geometry><box><size>1 0.04 0.6</size></box></geometry></collision>
+        <!-- L2 block, 3 x 3 m -->
+        <collision name="l2_north"><pose>0 1.48 0.45 0 0 0</pose><geometry><box><size>3 0.04 0.9</size></box></geometry></collision>
+        <collision name="l2_south"><pose>0 -1.48 0.45 0 0 0</pose><geometry><box><size>3 0.04 0.9</size></box></geometry></collision>
+        <collision name="l2_east"><pose>1.48 0 0.45 0 0 0</pose><geometry><box><size>0.04 3 0.9</size></box></geometry></collision>
+        <collision name="l2_west"><pose>-1.48 0 0.45 0 0 0</pose><geometry><box><size>0.04 3 0.9</size></box></geometry></collision>
+      </link>
+    </model>
+
+    <!-- Ramp side rails, static boxes on both long sides of
+    	the 1.0 m wide ramp (Blue x 3 .. 4, Red mirrored).
+         The ramp runs from y 2.7 (z 0) to y -0.8 (z 0.6), so
+         the boxes are tilted by atan(0.6 / 3.5) = 0.1699 rad.
+         Inner faces at x = 3.0 and 4.0, 0.5 m high above
+         the ramp surface, length 3.551 m along the slope -->
+    <model name="ramp_rails">
+      <static>true</static>
+      <link name="body">
+        <collision name="blue_inner"><pose>2.98 0.9923 0.5465 -0.1699 0 0</pose><geometry><box><size>0.04 3.551 0.5</size></box></geometry></collision>
+        <collision name="blue_outer"><pose>4.02 0.9923 0.5465 -0.1699 0 0</pose><geometry><box><size>0.04 3.551 0.5</size></box></geometry></collision>
+        <collision name="red_inner"><pose>-2.98 0.9923 0.5465 -0.1699 0 0</pose><geometry><box><size>0.04 3.551 0.5</size></box></geometry></collision>
+        <collision name="red_outer"><pose>-4.02 0.9923 0.5465 -0.1699 0 0</pose><geometry><box><size>0.04 3.551 0.5</size></box></geometry></collision>
+      </link>
+    </model>
+
+    <include>
+      <uri>model://br_field</uri>
+      <name>br_field</name>
+    </include>
+
+    <!-- Game objects, initial layout (rulebook_summary.md,
+    	field_2027.yaml). Static, no physics -->
+    <!-- Mustika on its pillar (field_2027.yaml mustika_pillar
+    	(0, 4.25), pillar top 0.5 m) -->
+    <include><uri>model://mustika</uri><name>mustika</name><pose>0 4.25 0.605 0 0 0</pose></include>
+
+    <!-- Sky blocks: 5x5 chessboard (r + c even) minus
+    	the centre, 200 mm pitch, centre (0, -4.25) -->
+    <include><uri>model://sky_block</uri><name>sky_r1c1</name><pose>-0.40 -3.85 0.1 0 0 0</pose></include>
+    <include><uri>model://sky_block</uri><name>sky_r1c3</name><pose>0.00 -3.85 0.1 0 0 0</pose></include>
+    <include><uri>model://sky_block</uri><name>sky_r1c5</name><pose>0.40 -3.85 0.1 0 0 0</pose></include>
+    <include><uri>model://sky_block</uri><name>sky_r2c2</name><pose>-0.20 -4.05 0.1 3.14159 0 0</pose></include>
+    <include><uri>model://sky_block</uri><name>sky_r2c4</name><pose>0.20 -4.05 0.1 3.14159 0 0</pose></include>
+    <include><uri>model://sky_block</uri><name>sky_r3c1</name><pose>-0.40 -4.25 0.1 0 0 0</pose></include>
+    <include><uri>model://sky_block</uri><name>sky_r3c5</name><pose>0.40 -4.25 0.1 0 0 0</pose></include>
+    <include><uri>model://sky_block</uri><name>sky_r4c2</name><pose>-0.20 -4.45 0.1 3.14159 0 0</pose></include>
+    <include><uri>model://sky_block</uri><name>sky_r4c4</name><pose>0.20 -4.45 0.1 3.14159 0 0</pose></include>
+    <include><uri>model://sky_block</uri><name>sky_r5c1</name><pose>-0.40 -4.65 0.1 0 0 0</pose></include>
+    <include><uri>model://sky_block</uri><name>sky_r5c3</name><pose>0.00 -4.65 0.1 0 0 0</pose></include>
+    <include><uri>model://sky_block</uri><name>sky_r5c5</name><pose>0.40 -4.65 0.1 0 0 0</pose></include>
+
+    <!-- Earth blocks in the Storage Areas: 5 columns along
+    	x, 2 along y, 2 high, 10 columns x 2 = 20 per team -->
+    <include><uri>model://earth_blue</uri><name>earth_blue_0_0_0</name><pose>3.70 4.700 0.175 0 0 0</pose></include>
+    <include><uri>model://earth_blue</uri><name>earth_blue_0_0_1</name><pose>3.70 4.700 0.525 0 0 0</pose></include>
+    <include><uri>model://earth_blue</uri><name>earth_blue_0_1_0</name><pose>3.70 5.200 0.175 0 0 0</pose></include>
+    <include><uri>model://earth_blue</uri><name>earth_blue_0_1_1</name><pose>3.70 5.200 0.525 0 0 0</pose></include>
+    <include><uri>model://earth_blue</uri><name>earth_blue_1_0_0</name><pose>4.10 4.700 0.175 0 0 0</pose></include>
+    <include><uri>model://earth_blue</uri><name>earth_blue_1_0_1</name><pose>4.10 4.700 0.525 0 0 0</pose></include>
+    <include><uri>model://earth_blue</uri><name>earth_blue_1_1_0</name><pose>4.10 5.200 0.175 0 0 0</pose></include>
+    <include><uri>model://earth_blue</uri><name>earth_blue_1_1_1</name><pose>4.10 5.200 0.525 0 0 0</pose></include>
+    <include><uri>model://earth_blue</uri><name>earth_blue_2_0_0</name><pose>4.50 4.700 0.175 0 0 0</pose></include>
+    <include><uri>model://earth_blue</uri><name>earth_blue_2_0_1</name><pose>4.50 4.700 0.525 0 0 0</pose></include>
+    <include><uri>model://earth_blue</uri><name>earth_blue_2_1_0</name><pose>4.50 5.200 0.175 0 0 0</pose></include>
+    <include><uri>model://earth_blue</uri><name>earth_blue_2_1_1</name><pose>4.50 5.200 0.525 0 0 0</pose></include>
+    <include><uri>model://earth_blue</uri><name>earth_blue_3_0_0</name><pose>4.90 4.700 0.175 0 0 0</pose></include>
+    <include><uri>model://earth_blue</uri><name>earth_blue_3_0_1</name><pose>4.90 4.700 0.525 0 0 0</pose></include>
+    <include><uri>model://earth_blue</uri><name>earth_blue_3_1_0</name><pose>4.90 5.200 0.175 0 0 0</pose></include>
+    <include><uri>model://earth_blue</uri><name>earth_blue_3_1_1</name><pose>4.90 5.200 0.525 0 0 0</pose></include>
+    <include><uri>model://earth_blue</uri><name>earth_blue_4_0_0</name><pose>5.30 4.700 0.175 0 0 0</pose></include>
+    <include><uri>model://earth_blue</uri><name>earth_blue_4_0_1</name><pose>5.30 4.700 0.525 0 0 0</pose></include>
+    <include><uri>model://earth_blue</uri><name>earth_blue_4_1_0</name><pose>5.30 5.200 0.175 0 0 0</pose></include>
+    <include><uri>model://earth_blue</uri><name>earth_blue_4_1_1</name><pose>5.30 5.200 0.525 0 0 0</pose></include>
+    <include><uri>model://earth_red</uri><name>earth_red_0_0_0</name><pose>-3.70 4.700 0.175 0 0 0</pose></include>
+    <include><uri>model://earth_red</uri><name>earth_red_0_0_1</name><pose>-3.70 4.700 0.525 0 0 0</pose></include>
+    <include><uri>model://earth_red</uri><name>earth_red_0_1_0</name><pose>-3.70 5.200 0.175 0 0 0</pose></include>
+    <include><uri>model://earth_red</uri><name>earth_red_0_1_1</name><pose>-3.70 5.200 0.525 0 0 0</pose></include>
+    <include><uri>model://earth_red</uri><name>earth_red_1_0_0</name><pose>-4.10 4.700 0.175 0 0 0</pose></include>
+    <include><uri>model://earth_red</uri><name>earth_red_1_0_1</name><pose>-4.10 4.700 0.525 0 0 0</pose></include>
+    <include><uri>model://earth_red</uri><name>earth_red_1_1_0</name><pose>-4.10 5.200 0.175 0 0 0</pose></include>
+    <include><uri>model://earth_red</uri><name>earth_red_1_1_1</name><pose>-4.10 5.200 0.525 0 0 0</pose></include>
+    <include><uri>model://earth_red</uri><name>earth_red_2_0_0</name><pose>-4.50 4.700 0.175 0 0 0</pose></include>
+    <include><uri>model://earth_red</uri><name>earth_red_2_0_1</name><pose>-4.50 4.700 0.525 0 0 0</pose></include>
+    <include><uri>model://earth_red</uri><name>earth_red_2_1_0</name><pose>-4.50 5.200 0.175 0 0 0</pose></include>
+    <include><uri>model://earth_red</uri><name>earth_red_2_1_1</name><pose>-4.50 5.200 0.525 0 0 0</pose></include>
+    <include><uri>model://earth_red</uri><name>earth_red_3_0_0</name><pose>-4.90 4.700 0.175 0 0 0</pose></include>
+    <include><uri>model://earth_red</uri><name>earth_red_3_0_1</name><pose>-4.90 4.700 0.525 0 0 0</pose></include>
+    <include><uri>model://earth_red</uri><name>earth_red_3_1_0</name><pose>-4.90 5.200 0.175 0 0 0</pose></include>
+    <include><uri>model://earth_red</uri><name>earth_red_3_1_1</name><pose>-4.90 5.200 0.525 0 0 0</pose></include>
+    <include><uri>model://earth_red</uri><name>earth_red_4_0_0</name><pose>-5.30 4.700 0.175 0 0 0</pose></include>
+    <include><uri>model://earth_red</uri><name>earth_red_4_0_1</name><pose>-5.30 4.700 0.525 0 0 0</pose></include>
+    <include><uri>model://earth_red</uri><name>earth_red_4_1_0</name><pose>-5.30 5.200 0.175 0 0 0</pose></include>
+    <include><uri>model://earth_red</uri><name>earth_red_4_1_1</name><pose>-5.30 5.200 0.525 0 0 0</pose></include>
+  </world>
+</sdf>

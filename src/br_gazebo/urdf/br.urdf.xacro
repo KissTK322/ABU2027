@@ -1,0 +1,91 @@
+<?xml version="1.0"?>
+<!-- Builder Robot for Gazebo Classic: 600 x 600 x 900 body,
+	moved by planar_move like the seniors' sim. No sensors yet -->
+<robot name="br" xmlns:xacro="http://www.ros.org/wiki/xacro">
+	<!-- footprint_width: grid_params.yaml value of br_core -->
+	<xacro:arg name="footprint_width" default="0.60"/>
+	<!-- Collision box height, lower than the 0.9 m body: the lidar is
+		at base_link_height and must stay out of the box (placeholder) -->
+	<xacro:arg name="body_height" default="0.4"/>
+	<!-- base_link is the lidar head, this height
+		is above the floor (placeholder) -->
+	<xacro:arg name="base_link_height" default="0.5"/>
+	<xacro:arg name="body_mesh" default="true"/>
+	<!-- planar_move, the topics are set from the launch file -->
+	<xacro:arg name="cmd_vel_topic" default="/cmd_vel"/>
+	<xacro:arg name="odom_topic" default="/odom"/>
+	<xacro:arg name="odom_tf" default="true"/>
+	<xacro:arg name="drive_rate" default="50.0"/>
+
+	<xacro:property name="W" value="$(arg footprint_width)"/>
+	<xacro:property name="H" value="$(arg body_height)"/>
+	<xacro:property name="Z" value="$(arg base_link_height)"/>
+	<xacro:property name="gap" value="0.02"/> <!-- body bottom above the floor -->
+	<xacro:property name="mass" value="15.0"/> <!-- placeholder -->
+
+	<link name="base_link"/>
+
+	<link name="chassis">
+		<inertial>
+			<origin xyz="0 0 ${gap + H / 2.0 - Z}" rpy="0 0 0"/>
+			<mass value="${mass}"/>
+			<inertia
+				ixx="${mass * (W * W + H * H) / 12.0}" ixy="0" ixz="0"
+				iyy="${mass * (W * W + H * H) / 12.0}" iyz="0"
+				izz="${mass * 2.0 * W * W / 12.0}"/>
+		</inertial>
+		<xacro:if value="${'$(arg body_mesh)' == 'true'}">
+		<visual>
+			<origin xyz="0 0 ${gap - Z}" rpy="1.57079632679 0 0"/>
+			<geometry>
+				<mesh filename="file://$(find br_gazebo)/meshes/br_body.obj" scale="1 1 1"/>
+			</geometry>
+		</visual>
+		</xacro:if>
+		<xacro:unless value="${'$(arg body_mesh)' == 'true'}">
+		<visual>
+			<origin xyz="0 0 ${gap + H / 2.0 - Z}" rpy="0 0 0"/>
+			<geometry>
+				<box size="${W} ${W} ${H}"/>
+			</geometry>
+			<material name="body_grey">
+				<color rgba="0.55 0.58 0.62 1.0"/>
+			</material>
+		</visual>
+		</xacro:unless>
+		<collision>
+			<origin xyz="0 0 ${gap + H / 2.0 - Z}" rpy="0 0 0"/>
+			<geometry>
+				<box size="${W} ${W} ${H}"/>
+			</geometry>
+		</collision>
+	</link>
+	<joint name="chassis_joint" type="fixed">
+		<parent link="base_link"/>
+		<child link="chassis"/>
+		<origin xyz="0 0 0" rpy="0 0 0"/>
+	</joint>
+
+	<!-- No gravity: the body floats 0.02 m over the floor, so there is no
+		friction. br_gz does the same, the height comes in step C -->
+	<gazebo reference="base_link">
+		<turnGravityOff>true</turnGravityOff>
+	</gazebo>
+
+	<!-- cmd_vel (body frame) -> velocity of the model.
+		The odometry is the true pose of the model -->
+	<gazebo>
+		<plugin name="br_planar_move" filename="libgazebo_ros_planar_move.so">
+			<ros>
+				<remapping>cmd_vel:=$(arg cmd_vel_topic)</remapping>
+				<remapping>odom:=$(arg odom_topic)</remapping>
+			</ros>
+			<update_rate>$(arg drive_rate)</update_rate>
+			<publish_rate>50.0</publish_rate>
+			<publish_odom>true</publish_odom>
+			<publish_odom_tf>$(arg odom_tf)</publish_odom_tf>
+			<odometry_frame>odom</odometry_frame>
+			<robot_base_frame>base_link</robot_base_frame>
+		</plugin>
+	</gazebo>
+</robot>
