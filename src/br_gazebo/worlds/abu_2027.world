@@ -41,8 +41,9 @@
       <direction>-0.5 0.1 -0.9</direction>
     </light>
 
-    <!-- Floor and outer walls, collision only (the
-    	field mesh has the visuals, floor top at z = 0) -->
+    <!-- Floor and outer walls, collision only (the field mesh has the visuals, floor top
+    	at z = 0). The real border is 0.1 m high. These walls are 0.4 m: they stop the
+    	body (0.02 .. 0.42 m), but the lidar at 0.5 m must look over them -->
     <model name="floor">
       <static>true</static>
       <link name="body">
@@ -58,20 +59,20 @@
           </material>
         </visual>
         <collision name="wall_east">
-          <pose>5.55 0 0.5 0 0 0</pose>
-          <geometry><box><size>0.1 11.2 1.0</size></box></geometry>
+          <pose>5.55 0 0.2 0 0 0</pose>
+          <geometry><box><size>0.1 11.2 0.4</size></box></geometry>
         </collision>
         <collision name="wall_west">
-          <pose>-5.55 0 0.5 0 0 0</pose>
-          <geometry><box><size>0.1 11.2 1.0</size></box></geometry>
+          <pose>-5.55 0 0.2 0 0 0</pose>
+          <geometry><box><size>0.1 11.2 0.4</size></box></geometry>
         </collision>
         <collision name="wall_north">
-          <pose>0 5.55 0.5 0 0 0</pose>
-          <geometry><box><size>11.2 0.1 1.0</size></box></geometry>
+          <pose>0 5.55 0.2 0 0 0</pose>
+          <geometry><box><size>11.2 0.1 0.4</size></box></geometry>
         </collision>
         <collision name="wall_south">
-          <pose>0 -5.55 0.5 0 0 0</pose>
-          <geometry><box><size>11.2 0.1 1.0</size></box></geometry>
+          <pose>0 -5.55 0.2 0 0 0</pose>
+          <geometry><box><size>11.2 0.1 0.4</size></box></geometry>
         </collision>
       </link>
     </model>

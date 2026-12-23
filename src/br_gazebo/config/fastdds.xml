@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fast DDS profile of gzserver. One image is 0.7 MB, the default shared memory
+	(0.5 MB) is too small and best effort subscribers lost 1 image of 4 -->
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+	<transport_descriptors>
+		<transport_descriptor>
+			<transport_id>br_shm</transport_id>
+			<type>SHM</type>
+			<segment_size>16777216</segment_size>
+		</transport_descriptor>
+		<transport_descriptor>
+			<transport_id>br_udp</transport_id>
+			<type>UDPv4</type>
+		</transport_descriptor>
+	</transport_descriptors>
+	<participant profile_name="br_gazebo" is_default_profile="true">
+		<rtps>
+			<userTransports>
+				<transport_id>br_shm</transport_id>
+				<transport_id>br_udp</transport_id>
+			</userTransports>
+			<useBuiltinTransports>false</useBuiltinTransports>
+		</rtps>
+	</participant>
+</profiles>

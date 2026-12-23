@@ -23,6 +23,13 @@
           <diffuse>0.19 0.23 0.59 1</diffuse>
         </material>
       </visual>
+      <!-- Only for the lidar (ray), the robot does not touch it -->
+      <collision name="red_half"><pose>0 0 0.05 0 0 0</pose><geometry><box><size>0.2 0.2 0.1</size></box></geometry>
+        <surface><contact><collide_bitmask>0x0</collide_bitmask></contact></surface>
+      </collision>
+      <collision name="blue_half"><pose>0 0 -0.05 0 0 0</pose><geometry><box><size>0.2 0.2 0.1</size></box></geometry>
+        <surface><contact><collide_bitmask>0x0</collide_bitmask></contact></surface>
+      </collision>
     </link>
   </model>
 </sdf>

@@ -1,9 +1,18 @@
 <!-- BR in the ABU 2027 field, Gazebo Classic 11:
-	world, robot, static map -> odom, RViz. Same arguments as br_gz.launch.xml
+	world, robot, sensors, static map -> odom, RViz. Same arguments as br_gz.launch.xml
 	team blue|red, zone A|B (start_A, start_B) or R (L1_retry, on L1)
 	gui:=true also opens the Gazebo window (gzclient)
 	spawn pose = config/spawn.yaml -->
 <launch>
+	<!-- 3d: 16 beam PointCloud2 /cloud_raw, 2d: LaserScan /scan, none: no lidar -->
+	<arg name="lidar_mode" default="3d"/>
+	<!-- gpu_ray: sim at full speed, needs a display. ray: CPU, slower, no display -->
+	<arg name="lidar_type" default="gpu_ray"/>
+	<arg name="imu" default="true"/>
+	<!-- The camera (and gpu_ray) needs a display, also without the Gazebo window -->
+	<arg name="camera" default="true"/>
+	<!-- Mounts of lidar, imu and camera -->
+	<arg name="sensor_params" default="$(find-pkg-share br_gazebo)/config/sensors.yaml"/>
 	<arg name="team" default="blue"/>
 	<arg name="zone" default="B"/>
 	<arg name="gui" default="false"/>
@@ -13,6 +22,8 @@
 	<arg name="body_mesh" default="true"/>
 	<!-- true: llvmpipe, for a PC without a GPU -->
 	<arg name="software_render" default="false"/>
+	<!-- s, 0 is enough: spawn_entity.py waits for the world -->
+	<arg name="spawn_delay" default="0.0"/>
 	<arg name="static_map_odom" default="true"/>
 	<!-- planar_move topics. To put a limiter in front: cmd_vel_topic := its output.
 		odom_tf false: planar_move sends no odom -> base_link -->
@@ -22,6 +33,8 @@
 	<arg name="drive_rate" default="50.0"/>
 	<arg name="world" default="$(find-pkg-share br_gazebo)/worlds/abu_2027.world"/>
 	<arg name="gazebo_param_dir" default="$(find-pkg-share br_gazebo)/config/gazebo.yaml"/>
+	<!-- Fast DDS profile, empty: the default of ROS -->
+	<arg name="dds_profile" default="$(find-pkg-share br_gazebo)/config/fastdds.xml"/>
 	<arg name="rviz_config" default="$(find-pkg-share br_gazebo)/rviz/br_gazebo.rviz"/>
 
 	<!-- Start pose, blue values of start_A / start_B, red is mirrored in x -->
@@ -35,6 +48,8 @@
 	<!-- No model download from the internet -->
 	<set_env name="GAZEBO_MODEL_DATABASE_URI" value=""/>
 
+	<!-- Shared memory for whole images -->
+	<set_env name="FASTRTPS_DEFAULT_PROFILES_FILE" value="$(var dds_profile)" if="$(eval '&quot;$(var dds_profile)&quot; != &quot;&quot;')"/>
 	<set_env name="LIBGL_ALWAYS_SOFTWARE" value="1" if="$(var software_render)"/>
 	<executable cmd="gzserver $(var world) -s libgazebo_ros_init.so -s libgazebo_ros_factory.so --ros-args --params-file $(var gazebo_param_dir)" output="screen"/>
 	<executable cmd="gzclient" output="screen" if="$(var gui)"/>
@@ -42,12 +57,18 @@
 	<!-- Robot model -->
 	<node pkg="robot_state_publisher" exec="robot_state_publisher" name="robot_state_publisher" output="screen">
 		<param name="use_sim_time" value="true"/>
-		<param name="robot_description" type="str" value="$(command 'xacro $(find-pkg-share br_gazebo)/urdf/br.urdf.xacro footprint_width:=$(var footprint_width) base_link_height:=$(var base_link_height) body_mesh:=$(var body_mesh) cmd_vel_topic:=$(var cmd_vel_topic) odom_topic:=$(var odom_topic) odom_tf:=$(var odom_tf) drive_rate:=$(var drive_rate)')"/>
+		<param name="robot_description" type="str" value="$(command 'xacro $(find-pkg-share br_gazebo)/urdf/br.urdf.xacro footprint_width:=$(var footprint_width) base_link_height:=$(var base_link_height) body_mesh:=$(var body_mesh) cmd_vel_topic:=$(var cmd_vel_topic) odom_topic:=$(var odom_topic) odom_tf:=$(var odom_tf) drive_rate:=$(var drive_rate) lidar_mode:=$(var lidar_mode) lidar_type:=$(var lidar_type) imu:=$(var imu) camera:=$(var camera) sensor_params:=$(var sensor_params)')"/>
 	</node>
 
-	<!-- Waits for the world by itself -->
-	<node pkg="gazebo_ros" exec="spawn_entity.py" name="spawn_br" output="screen"
-		args="-entity br -topic /robot_description -x $(var spawn_x) -y $(var spawn_y) -z $(var spawn_z) -Y $(var spawn_yaw) -timeout 60"/>
+	<timer period="$(var spawn_delay)">
+		<node pkg="gazebo_ros" exec="spawn_entity.py" name="spawn_br" output="screen"
+			args="-entity br -topic /robot_description -x $(var spawn_x) -y $(var spawn_y) -z $(var spawn_z) -Y $(var spawn_yaw) -timeout 60"/>
+	</timer>
+
+	<!-- The angles of gpu_ray are one beam off, /cloud_gpu -> /cloud_raw -->
+	<node pkg="br_gazebo" exec="br_gazebo_cloud" name="br_gazebo_cloud" output="screen" if="$(eval '&quot;$(var lidar_mode)&quot; == &quot;3d&quot; and &quot;$(var lidar_type)&quot; == &quot;gpu_ray&quot;')">
+		<param name="use_sim_time" value="true"/>
+	</node>
 
 	<!-- The odometry of planar_move is in the field frame, so map
 		-> odom is identity until a localization replaces it -->

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Headless test of br_gazebo: gzserver + robot + br_gazebo_drive_check
-# usage: drive_test.sh drive|spawn|topics|stop <path of br_gazebo_drive_check> [launch arguments]
+# usage: drive_test.sh drive|spawn|topics|stop|room|sensors <path of br_gazebo_drive_check> [launch arguments]
 MODE=${1:-drive}
 CHECK=$2
 shift 2
@@ -8,6 +8,8 @@ LOG=$(mktemp -d /tmp/br_gazebo_${MODE}_XXXXXX)
 HERE=$(cd "$(dirname "$0")" && pwd)
 FAIL=0
 PGIDS=""
+# The drive tests need no sensors
+SENSORS=(lidar_mode:=none imu:=false camera:=false)
 declare -A PIDS
 
 # Stop everything we started, by process group only.
@@ -34,7 +36,7 @@ run_one(){
 	shift
 	while [ $# -gt 0 ]; do cargs+=(-p "$1"); shift; done
 	export ROS_DOMAIN_ID=$((60 + n)) ROS_LOCALHOST_ONLY=1 GAZEBO_MASTER_URI=http://localhost:$((11400 + n))
-	setsid ros2 launch br_gazebo br_gazebo.launch.xml gui:=false rviz:=false "${largs[@]}" > "$LOG/launch_$n.log" 2>&1 &
+	setsid ros2 launch br_gazebo br_gazebo.launch.xml gui:=false rviz:=false "${SENSORS[@]}" "${largs[@]}" > "$LOG/launch_$n.log" 2>&1 &
 	PGIDS="$PGIDS $!"
 	timeout 200 "$CHECK" --ros-args "${cargs[@]}" > "$LOG/check_$n.log" 2>&1 &
 	PIDS[$n]=$!
@@ -61,6 +63,16 @@ case $MODE in
 		;;
 	topics)
 		run_one 7 cmd_vel_topic:=/cmd_vel_limited odom_topic:=/odom_truth odom_tf:=false "$@" -- mode:=topics cmd_vel_topic:=/cmd_vel_limited odom_topic:=/odom_truth odom_tf:=false
+		;;
+	room|sensors)
+		SENSORS=()
+		CHECK=$(dirname "$CHECK")/br_gazebo_sensor_check
+		# gpu_ray sees 8 points of the body mesh at the placeholder mount
+		if [ $MODE = room ]; then
+			run_one 10 world:="$HERE/sensor_room.world" camera:=false "$@" -- mode:=room camera:=false self_max:=10.0
+		else
+			run_one 11 "$@" -- mode:=all self_max:=10.0
+		fi
 		;;
 	stop)
 		# Ctrl+C in the middle of a drive, then the robot must stand

@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <!-- Builder Robot for Gazebo Classic: 600 x 600 x 900 body,
-	moved by planar_move like the seniors' sim. No sensors yet -->
+	moved by planar_move like the seniors' sim, lidar, imu, camera -->
 <robot name="br" xmlns:xacro="http://www.ros.org/wiki/xacro">
 	<!-- footprint_width: grid_params.yaml value of br_core -->
 	<xacro:arg name="footprint_width" default="0.60"/>
@@ -16,12 +16,37 @@
 	<xacro:arg name="odom_topic" default="/odom"/>
 	<xacro:arg name="odom_tf" default="true"/>
 	<xacro:arg name="drive_rate" default="50.0"/>
+	<!-- Sensors. lidar_mode 3d: /cloud_raw, 2d: /scan, none: no lidar -->
+	<xacro:arg name="lidar_mode" default="3d"/>
+	<!-- gpu_ray: sees the visuals. ray: CPU, sees the collisions -->
+	<xacro:arg name="lidar_type" default="gpu_ray"/>
+	<xacro:arg name="imu" default="true"/>
+	<xacro:arg name="camera" default="true"/>
+	<xacro:arg name="sensor_params" default="$(find br_gazebo)/config/sensors.yaml"/>
 
 	<xacro:property name="W" value="$(arg footprint_width)"/>
 	<xacro:property name="H" value="$(arg body_height)"/>
 	<xacro:property name="Z" value="$(arg base_link_height)"/>
 	<xacro:property name="gap" value="0.02"/> <!-- body bottom above the floor -->
 	<xacro:property name="mass" value="15.0"/> <!-- placeholder -->
+	<xacro:property name="sens" value="${xacro.load_yaml('$(arg sensor_params)')}"/>
+	<xacro:property name="cam" value="${sens['camera']}"/>
+	<!-- horizontal fov from the calibrated fx scaled to the sim image -->
+	<xacro:property name="cam_fx" value="${cam['fx'] * cam['width'] / cam['calib_width']}"/>
+	<xacro:property name="cam_hfov" value="${2.0 * atan(cam['width'] / 2.0 / cam_fx)}"/>
+	<!-- One sensor link on its parent, no mass: all the mass is in the chassis -->
+	<xacro:macro name="mount" params="name parent m">
+	<joint name="${name}_joint" type="fixed">
+		<parent link="${parent}"/>
+		<child link="${name}_link"/>
+		<origin
+			xyz="${m['mount_xyz'][0]} ${m['mount_xyz'][1]} ${m['mount_xyz'][2]}"
+			rpy="${m['mount_rpy'][0]} ${m['mount_rpy'][1]} ${m['mount_rpy'][2]}"/>
+	</joint>
+	</xacro:macro>
+	<xacro:macro name="noise" params="std">
+		<noise type="gaussian"><mean>0.0</mean><stddev>${std}</stddev></noise>
+	</xacro:macro>
 
 	<link name="base_link"/>
 
@@ -65,6 +90,182 @@
 		<child link="chassis"/>
 		<origin xyz="0 0 0" rpy="0 0 0"/>
 	</joint>
+
+	<link name="lidar_link">
+		<visual>
+			<origin xyz="0 0 -0.05" rpy="0 0 0"/>
+			<geometry>
+				<cylinder radius="0.04" length="0.04"/>
+			</geometry>
+			<material name="lidar_black">
+				<color rgba="0.1 0.1 0.1 1.0"/>
+			</material>
+		</visual>
+	</link>
+	<xacro:mount name="lidar" parent="base_link" m="${sens['lidar']}"/>
+
+	<link name="imu_link"/>
+	<xacro:mount name="imu" parent="lidar_link" m="${sens['imu']}"/>
+
+	<link name="camera_link">
+		<visual>
+			<origin xyz="-0.03 0 0" rpy="0 0 0"/>
+			<geometry>
+				<box size="0.04 0.08 0.03"/>
+			</geometry>
+			<material name="cam_black">
+				<color rgba="0.05 0.05 0.05 1.0"/>
+			</material>
+		</visual>
+	</link>
+	<xacro:mount name="camera" parent="base_link" m="${cam}"/>
+
+	<!-- Camera optical frame, z forward (same frame the vision node uses) -->
+	<link name="camera_optical_frame"/>
+	<joint name="camera_optical_joint" type="fixed">
+		<parent link="camera_link"/>
+		<child link="camera_optical_frame"/>
+		<origin xyz="0 0 0" rpy="-1.5707963 0 -1.5707963"/>
+	</joint>
+
+	<xacro:if value="${'$(arg lidar_mode)' == '3d'}">
+	<!-- gpu_ray of Gazebo 11 is one row off: 17 rows, the first one below the real beams,
+		and br_gazebo_cloud puts the points on the right row -->
+	<xacro:property name="gpu" value="${'$(arg lidar_type)' == 'gpu_ray'}"/>
+	<xacro:property name="beam_step" value="${0.707050 / 15}"/>
+	<!-- WLR-722Z like: 16 beams, -0.267 .. +40.244 deg (equal
+		spacing 2.70 deg), 600 samples at 5 Hz (9600 points) -->
+	<gazebo reference="lidar_link">
+		<sensor name="lidar" type="$(arg lidar_type)">
+			<always_on>true</always_on>
+			<update_rate>5</update_rate>
+			<ray>
+				<scan>
+					<horizontal>
+						<samples>600</samples>
+						<min_angle>-3.14159</min_angle>
+						<max_angle>3.14159</max_angle>
+					</horizontal>
+					<vertical>
+						<samples>${17 if gpu else 16}</samples>
+						<min_angle>${-0.004660 - (beam_step if gpu else 0)}</min_angle>
+						<max_angle>0.702390</max_angle>
+					</vertical>
+				</scan>
+				<range>
+					<min>0.3</min>
+					<max>30.0</max>
+					<resolution>0.01</resolution>
+				</range>
+				<noise>
+					<type>gaussian</type>
+					<mean>0.0</mean>
+					<stddev>0.01</stddev>
+				</noise>
+			</ray>
+			<plugin name="br_lidar" filename="libgazebo_ros_ray_sensor.so">
+				<ros>
+					<remapping>~/out:=${'/cloud_gpu' if gpu else '/cloud_raw'}</remapping>
+				</ros>
+				<output_type>sensor_msgs/PointCloud2</output_type>
+				<frame_name>lidar_link</frame_name>
+			</plugin>
+		</sensor>
+	</gazebo>
+	</xacro:if>
+	<xacro:if value="${'$(arg lidar_mode)' == '2d'}">
+	<!-- One LaserScan lidar, same as lidar_mode 2d of br_gz.
+		Always ray: gpu_ray is one degree off here, and 360 rays are cheap -->
+	<gazebo reference="lidar_link">
+		<sensor name="lidar" type="ray">
+			<always_on>true</always_on>
+			<update_rate>10</update_rate>
+			<ray>
+				<scan>
+					<horizontal>
+						<samples>360</samples>
+						<min_angle>-3.14159</min_angle>
+						<max_angle>3.14159</max_angle>
+					</horizontal>
+				</scan>
+				<range>
+					<min>0.1</min>
+					<max>15.0</max>
+					<resolution>0.015</resolution>
+				</range>
+				<noise>
+					<type>gaussian</type>
+					<mean>0.0</mean>
+					<stddev>0.02</stddev>
+				</noise>
+			</ray>
+			<plugin name="br_lidar" filename="libgazebo_ros_ray_sensor.so">
+				<ros>
+					<remapping>~/out:=/scan</remapping>
+				</ros>
+				<output_type>sensor_msgs/LaserScan</output_type>
+				<frame_name>lidar_link</frame_name>
+			</plugin>
+		</sensor>
+	</gazebo>
+	</xacro:if>
+
+	<xacro:if value="${'$(arg imu)' == 'true'}">
+	<gazebo reference="imu_link">
+		<sensor name="imu" type="imu">
+			<always_on>true</always_on>
+			<update_rate>200</update_rate>
+			<imu>
+				<angular_velocity>
+					<x><xacro:noise std="0.0002"/></x>
+					<y><xacro:noise std="0.0002"/></y>
+					<z><xacro:noise std="0.0002"/></z>
+				</angular_velocity>
+				<linear_acceleration>
+					<x><xacro:noise std="0.01"/></x>
+					<y><xacro:noise std="0.01"/></y>
+					<z><xacro:noise std="0.01"/></z>
+				</linear_acceleration>
+			</imu>
+			<plugin name="br_imu" filename="libgazebo_ros_imu_sensor.so">
+				<ros>
+					<remapping>~/out:=/imu</remapping>
+				</ros>
+				<frame_name>imu_link</frame_name>
+			</plugin>
+		</sensor>
+	</gazebo>
+	</xacro:if>
+
+	<xacro:if value="${'$(arg camera)' == 'true'}">
+	<gazebo reference="camera_link">
+		<sensor name="camera" type="camera">
+			<always_on>true</always_on>
+			<update_rate>${cam['rate']}</update_rate>
+			<camera>
+				<horizontal_fov>${cam_hfov}</horizontal_fov>
+				<image>
+					<width>${cam['width']}</width>
+					<height>${cam['height']}</height>
+					<format>R8G8B8</format>
+				</image>
+				<clip>
+					<near>${cam['near']}</near>
+					<far>${cam['far']}</far>
+				</clip>
+			</camera>
+			<plugin name="br_camera" filename="libgazebo_ros_camera.so">
+				<ros>
+					<remapping>br_camera/image_raw:=/image_raw</remapping>
+					<remapping>br_camera/camera_info:=/camera_info</remapping>
+				</ros>
+				<camera_name>br_camera</camera_name>
+				<frame_name>camera_optical_frame</frame_name>
+				<hack_baseline>0.0</hack_baseline>
+			</plugin>
+		</sensor>
+	</gazebo>
+	</xacro:if>
 
 	<!-- No gravity: the body floats 0.02 m over the floor, so there is no
 		friction. br_gz does the same, the height comes in step C -->

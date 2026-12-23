@@ -28,6 +28,11 @@
           <diffuse>0.95 0.78 0.15 1</diffuse>
         </material>
       </visual>
+      <!-- Only for the lidar (ray), the robot does not touch it -->
+      <collision name="ball">
+        <geometry><sphere><radius>0.105</radius></sphere></geometry>
+        <surface><contact><collide_bitmask>0x0</collide_bitmask></contact></surface>
+      </collision>
     </link>
   </model>
 </sdf>

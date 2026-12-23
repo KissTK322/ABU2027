@@ -1,0 +1,24 @@
+# Mounts of the sensors on base_link, xyz in m, rpy in rad. The only
+# place to change them. Same numbers as br_gz until they are measured.
+# base_link is in the middle of the robot, base_link_height (0.50) above the
+# floor, so the height above the floor is base_link_height + z
+lidar:
+    mount_xyz: [0.0, 0.0, 0.0]   # placeholder, 0.50 m above the floor
+    mount_rpy: [0.0, 0.0, 0.0]   # upright
+# The IMU is inside the lidar (WLR-722Z), xyz and rpy on lidar_link
+imu:
+    mount_xyz: [0.0, 0.0, 0.0]   # placeholder
+    mount_rpy: [0.0, 0.0, 0.0]   # placeholder
+# intrinsics: br_vision/params/camera_c270_1280x720.yaml (Logitech C270),
+# mount: same as br_vision/params/br_vision.yaml, change both
+camera:
+    mount_xyz: [0.15, 0.0, 0.65]   # placeholder, 1.15 m above the floor
+    mount_rpy: [0.0, 0.5236, 0.0]   # placeholder, 30 deg down
+    # Sim image size, the calibration is scaled to it (fx_sim = fx * width / calib_width)
+    width: 640
+    height: 360
+    calib_width: 1280
+    fx: 1522.8241182981392
+    rate: 10.0
+    near: 0.1
+    far: 15.0

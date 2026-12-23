@@ -7,6 +7,23 @@ add_compile_options(-Wall -Wextra -Wpedantic)
 
 # find dependencies
 find_package(ament_cmake REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(sensor_msgs REQUIRED)
+
+add_executable(br_gazebo_cloud
+	src/br_gazebo_cloud.cpp
+)
+
+ament_target_dependencies(
+	br_gazebo_cloud
+	rclcpp
+	sensor_msgs
+)
+
+install(
+	TARGETS br_gazebo_cloud
+	DESTINATION lib/${PROJECT_NAME}
+)
 
 # The meshes stay in the source folder of br_gz, no second copy.
 # No find_package for br_gz: it needs Gazebo Harmonic
@@ -43,7 +60,6 @@ if(BUILD_TESTING)
 	# Gazebo Classic is not on Jazzy, then there is nothing to test
 	find_package(gazebo_msgs QUIET)
 	if(gazebo_msgs_FOUND)
-		find_package(rclcpp REQUIRED)
 		find_package(geometry_msgs REQUIRED)
 		find_package(nav_msgs REQUIRED)
 		find_package(rosgraph_msgs REQUIRED)
@@ -64,7 +80,22 @@ if(BUILD_TESTING)
 			tf2_ros
 		)
 
-		foreach(mode drive spawn topics stop)
+		# Rates, lidar, imu and camera
+		add_executable(br_gazebo_sensor_check
+			test/br_gazebo_sensor_check.cpp
+		)
+
+		ament_target_dependencies(
+			br_gazebo_sensor_check
+			rclcpp
+			geometry_msgs
+			nav_msgs
+			sensor_msgs
+			gazebo_msgs
+			tf2_ros
+		)
+
+		foreach(mode drive spawn topics stop room sensors)
 			add_test(
 				NAME gazebo_${mode}
 				COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test/drive_test.sh ${mode} $<TARGET_FILE:br_gazebo_drive_check>

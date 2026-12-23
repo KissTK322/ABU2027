@@ -5,7 +5,6 @@
   <model name="br_field">
     <static>true</static>
     <link name="body">
-      <!-- Visual only. Collision is in the world file -->
       <visual name="visual">
         <geometry>
           <mesh>
@@ -14,6 +13,17 @@
           </mesh>
         </geometry>
       </visual>
+      <!-- Only for the lidar (ray). The robot does not touch the
+      	mesh, the walls that stop it are in the world file -->
+      <collision name="lidar">
+        <geometry>
+          <mesh>
+            <uri>model://br_field/meshes/ABU_Robocon_2027_Gamefield.obj</uri>
+            <scale>0.01 0.01 0.01</scale>
+          </mesh>
+        </geometry>
+        <surface><contact><collide_bitmask>0x0</collide_bitmask></contact></surface>
+      </collision>
     </link>
   </model>
 </sdf>
