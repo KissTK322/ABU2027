@@ -4,7 +4,11 @@ br_vision:
         mode: "sky"
         # false: do nothing when nobody subscribes
         always_on: false
-        max_fps: 10.0
+        # true: /br/vision/enable of the autonomy turns the camera on and off
+        use_enable: true
+        max_fps: 30.0
+        # Sim only: waits like a board this many times slower than the PC, 1.0 is off
+        board_slowdown: 1.0
 
         # Frames
         map_frame_id: "map"
@@ -24,8 +28,8 @@ br_vision:
 
         # Camera mount on base_link, xyz in m, rpy in rad
         # this is a guess, check on the robot (the tower tops are 0.9 m above the floor)
-        mount_xyz: [0.15, 0.0, 0.65]   # placeholder, real robot value not known yet (1.15 m above the floor)
-        mount_rpy: [0.0, 0.5236, 0.0]   # placeholder, real robot value not known yet (30 deg down)
+        mount_xyz: [-0.25, 0.0, 0.65]   # placeholder, real robot value not known yet (1.15 m above the floor)
+        mount_rpy: [0.0, 0.349, 0.0]   # placeholder, real robot value not known yet (20 deg down)
 
         # HSV thresholds; hue is stable under brightness changes, tune with real block samples.
         # OpenCV hue is 0..179. Red wraps through 0, so both ends are used.
@@ -40,6 +44,11 @@ br_vision:
         other_ratio: 0.25    # Reject when the other colour is more than this fraction
         shrink: 0.8          # Ignore blurred edges by shrinking the polygon
         min_top_clearance: 0.02 # Camera must be above the tower top by this many metres
+        # The block is searched around its map position (m), the robot pose can be wrong. 0.0: only the map position
+        search_m: 0.25
+        search_z: 0.08
+        # Sides of a Sky block: upper half the colour of the top, lower half the other one
+        half_sides: true        # placeholder, like the sim block, check on a real one
 
         # Transfer Area
         min_blob_px: 40

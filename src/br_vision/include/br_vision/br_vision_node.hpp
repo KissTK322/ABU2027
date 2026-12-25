@@ -22,6 +22,7 @@
 
 // Other messages
 #include <geometry_msgs/msg/pose_array.hpp>
+#include <std_msgs/msg/bool.hpp>
 #include <std_msgs/msg/int32_multi_array.hpp>
 #include <visualization_msgs/msg/marker.hpp>
 
@@ -55,6 +56,7 @@ class BrVisionNode : public rclcpp::Node{
 	image_transport::Subscriber subImage;
 	rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr subCameraInfo;
 	rclcpp::Subscription<br_interfaces::msg::WorldState>::SharedPtr subWorld;
+	rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr subEnable;
 
 	// TF
 	std::shared_ptr<tf2_ros::Buffer> tfBuffer;
@@ -75,16 +77,23 @@ class BrVisionNode : public rclcpp::Node{
 	// Buffers kept between frames
 	cv::Mat debugSmall;
 	std::vector<br_vision::SkyTopResult> tResults;
+	std::vector<br_vision::ColourBox> tBoxes;
 	rclcpp::Time lastFrameTime;
+	double f64Late = 0.0;
+	double f64ShownFps = 0.0;
+	double f64DetectMs = 0.0;
+	bool bCameraOn = true;
 	bool bGotCameraInfo = false;
 	int i32ImgW = 0, i32ImgH = 0;
 
 	/* PARAMETERS */
 	std::string sMode;
 	bool bAlwaysOn;
+	bool bUseEnable;
 	bool bUseTf;
 	bool bUseCameraInfo;
 	double f64MaxFps;
+	double f64BoardSlowdown;
 	std::string sMapFrameId;
 	std::string sCameraFrameId;
 	std::string sOpticalFrameId;
@@ -101,6 +110,9 @@ class BrVisionNode : public rclcpp::Node{
 	void vis_imageCallback(const sensor_msgs::msg::Image::ConstSharedPtr& msg);
 	void vis_cameraInfoCallback(const sensor_msgs::msg::CameraInfo::SharedPtr msg);
 	void vis_worldCallback(const br_interfaces::msg::WorldState::SharedPtr msg);
+	void vis_enableCallback(const std_msgs::msg::Bool::SharedPtr msg);
+	void vis_openCamera();
+	void vis_publishOff();
 	void vis_loadField(br::Team team);
 	void vis_setupCamera(int w, int h);
 	bool vis_needed();

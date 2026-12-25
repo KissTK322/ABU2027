@@ -634,6 +634,7 @@ TEST(RouteVsTable, InteriorWaypointsStayCellCentresAndNeverCutCorners){
 	// node, is not a waypoint)
 	for(size_t k = 1; k + 1 < poses.size(); ++k){
 		if(std::hypot(poses[k].x - poses[0].x, poses[k].y - poses[0].y) < 1e-9) continue;
+		if(std::fabs(poses[k].x - 2.65) < 0.021) continue; // the pose where the no turn area ends
 		EXPECT_TRUE(isCellCentre(g, poses[k])) << k;
 	}
 	for(size_t k = 1; k < poses.size(); ++k){
@@ -699,4 +700,50 @@ TEST(FieldSpec, HoldYawFlagDefaultsToFalseAndIsSetOnTheRamp){
 		if(c.id != "ramp_up"){
 			EXPECT_FALSE(c.hold_yaw) << c.id;
 		}
+}
+
+// ---- No turn in the opening of the Transfer Area ----------------------------
+TEST(Router, YawIsHeldInTheTransferOpeningBothTeamsBothDirections){
+	World& w = world();
+	const FieldSpec red = FieldSpec::load(kField, Team::Red);
+	const MultiTierRouter rr = MultiTierRouter::make(red, w.gp, w.tm);
+	for(const bool blue : {true, false}){
+		const FieldSpec& spec = blue ? w.spec : red;
+		const MultiTierRouter& router = blue ? w.router : rr;
+		const Pose2 pick = spec.poi("transfer").approach.at(0);
+		for(const char* id : {"L1_own_S", "L1_own_N", "L1_sh_S", "L1_sh_N"}){
+			for(const bool out : {true, false}){
+				const Pose2 spot = spec.poi(id).approach.at(0);
+				const Route r = out ? router.route(Tier::L1, pick, id) : router.route(Tier::L1, spot, "transfer");
+				ASSERT_TRUE(r.ok) << r.error;
+				ASSERT_EQ(r.legs.size(), 1u);
+				const std::vector<Pose2>& p = r.legs[0].poses;
+				double inside_m = 0.0;
+				for(size_t k = 0; k + 1 < p.size(); ++k){
+					// both ends of a segment in the opening: the pickup yaw on both
+					if(std::fabs(p[k].x) < 2.627 || std::fabs(p[k + 1].x) < 2.627) continue;
+					inside_m += std::hypot(p[k + 1].x - p[k].x, p[k + 1].y - p[k].y);
+					EXPECT_NEAR(wrapAngle(p[k].yaw - pick.yaw), 0.0, 1e-6) << id << " out " << out << " pose " << k;
+					EXPECT_NEAR(wrapAngle(p[k + 1].yaw - pick.yaw), 0.0, 1e-6) << id << " out " << out << " pose " << k + 1;
+				}
+				EXPECT_GT(inside_m, 0.4) << id;
+				if(!out){ // in line with the opening at least 0.5 m before it
+					size_t e = 0;
+					while(std::fabs(p[e].x) < 2.65) ++e;
+					ASSERT_GE(e, 1u);
+					EXPECT_NEAR(p[e - 1].y, p[e].y, 1e-6) << id;
+					EXPECT_LT(std::fabs(p[e - 1].x), 2.15) << id;
+				}
+				EXPECT_NEAR(wrapAngle(p.back().yaw - (out ? spot.yaw : pick.yaw)), 0.0, 1e-6) << id;
+			}
+		}
+	}
+}
+
+TEST(FieldSpec, NoTurnAreaIsNotAFloorArea){
+	const FieldSpec s = FieldSpec::load(kField, Team::Blue);
+	int n = 0;
+	for(const AreaSpec& a : s.areas()) n += a.no_turn;
+	EXPECT_EQ(n, 1);
+	for(const AreaSpec& a : s.areasFor(Tier::L1)) EXPECT_FALSE(a.no_turn) << a.id;
 }

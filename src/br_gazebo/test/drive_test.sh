@@ -97,7 +97,7 @@ case $MODE in
 		export ROS_DOMAIN_ID=92 ROS_LOCALHOST_ONLY=1 GAZEBO_MASTER_URI=http://localhost:11432
 		setsid ros2 launch br_gazebo br_drive_gazebo.launch.xml gui:=false autonomy:=false pose_source:=observe pbstream:="$MAP" pose_check:=true "$@" > "$LOG/launch_32.log" 2>&1 &
 		PGIDS=$!
-		LOC_ROUTE=short PATH_TIMEOUT=60 timeout 200 bash "$HERE/../../br_gz/scripts/br_loc_route.sh" > "$LOG/route.log" 2>&1
+		LOC_LUA=br_localize_3d_gazebo_obs.lua LOC_ROUTE=short PATH_TIMEOUT=60 timeout 200 bash "$HERE/../../br_gz/scripts/br_loc_route.sh" > "$LOG/route.log" 2>&1
 		grep -q "path short done" "$LOG/route.log" || { echo "FAIL: the robot did not finish the path"; FAIL=1; }
 		stop_all
 		LINE=$(grep -o "POSE_CHECK samples.*" "$LOG/launch_32.log" | tail -1)

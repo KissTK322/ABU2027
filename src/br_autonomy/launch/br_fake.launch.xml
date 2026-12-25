@@ -32,6 +32,8 @@
 	<arg name="localization_origin" default="[0.0, 0.0, 0.0, 0.0]"/>
 	<!-- loc_reset true: reset the localization at the reference points (Transfer Area), see params/br_autonomy.yaml; min_points of the scan for a good view -->
 	<arg name="loc_reset" default="false"/>
+	<!-- loc_fix true: correct the Cartographer pose on L1 with the pillar, see params/br_autonomy.yaml -->
+	<arg name="loc_fix" default="false"/>
 	<arg name="loc_reset_min_points" default="100"/>
 	<!-- br: same path as irob, less CPU, no patch needed (docs/trajectory_choice.md) -->
 	<arg name="traj_impl" default="br"/>
@@ -56,6 +58,7 @@
 			<param name="localization.configuration_basename" value="$(var localization_basename)" type="str"/>
 			<param name="localization.origin" value="$(var localization_origin)"/>
 			<param name="loc_reset.enabled" value="$(var loc_reset)"/>
+			<param name="loc_fix.enabled" value="$(var loc_fix)"/>
 			<param name="loc_reset.min_points" value="$(var loc_reset_min_points)"/>
 			<param name="base_link_height" value="0.5"/>
 			<param name="use_sim_time" value="$(var use_sim_time)"/>

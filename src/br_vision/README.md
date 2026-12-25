@@ -33,26 +33,30 @@ ros2 launch br_vision br_vision.launch.xml image_topic:=/camera/image_raw camera
 
 ## Related ROS topics
 ### Subscribed topics
-- ```image_raw``` ```sensor_msgs::msg::Image``` camera image, SensorDataQoS, raw transport. 640x360 at 10 fps is enough.
+- ```image_raw``` ```sensor_msgs::msg::Image``` camera image, SensorDataQoS, raw transport. 640x360 at 30 fps (goal), 720p costs 4 times more.
 - ```camera_info``` ```sensor_msgs::msg::CameraInfo``` first message replaces the yaml calibration (scaled to the image size).
 - ```/br/world``` ```br_interfaces::msg::WorldState``` tower heights and robot pose. Reliable, transient_local.
+- ```/br/vision/enable``` ```std_msgs::msg::Bool``` from br_autonomy. false: the image subscription is closed, no CPU for images. On until the first message.
 - TF ```map -> camera_link``` (ROS camera frame, x forward).
 ### Published topics
 - ```/br/vision/sky_tops``` ```br_interfaces::msg::SkyTopArray``` colour (unknown, red, blue) and confidence of each tower top in the view. One message per processed frame.
 - ```/br/vision/transfer``` ```br_interfaces::msg::TransferAreaState``` blocks counted by colour blobs. Only when the box is in the view and somebody subscribes.
-- ```/br/vision/debug_image``` ```sensor_msgs::msg::Image``` 320x180 with the polygons, only when somebody subscribes.
+- ```/br/vision/debug_image``` ```sensor_msgs::msg::Image``` 320x180 with the polygons, a box around every red or blue area, frames per second and time of one frame, only when somebody subscribes. The boxes know only the colour, a painted floor gets one too.
 - ```/br/vision/camera_fov``` ```visualization_msgs::msg::Marker``` view lines for rViz.
 - ```/br/vision/aruco``` ```geometry_msgs::msg::PoseArray``` and ```/br/vision/aruco_ids``` ```std_msgs::msg::Int32MultiArray``` only in ```mode: aruco```, poses in the optical frame.
 
 The node does nothing when nobody subscribes (set ```always_on``` to change that) and skips frames faster than ```max_fps```.
 
 ## Parameter .yaml configurations
-- ```mode``` ```sky``` or ```aruco```. ```always_on``` ```max_fps``` work control.
+- ```mode``` ```sky``` or ```aruco```. ```always_on``` ```use_enable``` ```max_fps``` work control. ```use_enable: false``` ignores ```/br/vision/enable```.
+- ```board_slowdown``` sim only: the node waits as if the board was this many times slower than the PC. 1.0 is off, keep it on the robot.
 - ```map_frame_id``` ```camera_frame_id``` ```optical_frame_id``` ```use_tf``` ```field_file``` frames and data. ```use_tf: false``` forces the world pose and mount.
-- ```mount_xyz``` ```mount_rpy``` camera on base_link. A guess, check on the robot. The default is 0.65 m above base_link (1.15 m above the floor, 30 deg down, placeholder), higher than a complete tower (0.9 m above the tier).
+- ```mount_xyz``` ```mount_rpy``` camera on base_link. A guess, check on the robot. The default is 0.65 m above base_link (1.15 m above the floor, 0.25 m behind the middle of the robot, 20 deg down, placeholder), higher than a complete tower (0.9 m above the tier).
 - ```camera_*``` calibration of the C270 at 1280x720 (`params/camera_c270_1280x720.yaml`), scaled in code to the real image size.
 - ```red_h_max``` ```red_h_min2``` ```blue_h_min``` ```blue_h_max``` ```s_min``` ```v_min``` HSV thresholds. ```min_pixels``` ```min_frac``` ```other_ratio``` ```shrink``` decision rule.
 - ```min_top_clearance``` required camera height above a tower top.
+- ```search_m``` ```search_z``` the block is searched this far around its map position, because the robot pose is not exact. The picture must
+  fit to a Sky block: one colour on top, another one around it, both colours on the sides (```half_sides```, placeholder). No fit: unknown.
 - ```held_sky_roi``` image pixels ```[x, y, width, height]``` for the held block; zero width/height disables it.
   ```held_sky_left_half_is_up``` maps the ROI's left half to the upward face for the current gripper pose.
 - ```min_blob_px``` Transfer Area blob size. ```aruco_marker_length``` black square side in m. ```debug_width``` ```debug_height``` ```fov_depth```.

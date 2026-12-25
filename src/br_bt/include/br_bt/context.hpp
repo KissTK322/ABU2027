@@ -87,6 +87,7 @@ class BrContext {
 	bool init_done = false;
 	bool endgame_done = false;    // ReleaseAndRetreat finished (safe to enter again after a freeze)
 	br::Tier active_tier = br::Tier::Ground; // set by ActivateTierGrid
+	br::Tier leg_tier = br::Tier::Ground;    // tier at the end of the drive, not the tier state on a ramp
 	bool localization_suspect = false;       // z disagrees with the tier state for too long (warning only)
 	TierGuard tier_guard;
 

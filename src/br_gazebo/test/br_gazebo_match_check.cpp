@@ -13,6 +13,7 @@
 
 // ROS2 RCLCPP
 #include <rclcpp/rclcpp.hpp>
+#include <geometry_msgs/msg/pose_stamped.hpp>
 #include <geometry_msgs/msg/twist.hpp>
 #include <nav_msgs/msg/odometry.hpp>
 #include <nav_msgs/msg/path.hpp>
@@ -65,6 +66,19 @@ class br_rbc_gazebo_match_check : public rclcpp::Node{
 			"/br/world", rclcpp::QoS(1).reliable().transient_local(),
 			std::bind(&br_rbc_gazebo_match_check::check_worldCallback, this, std::placeholders::_1)
 		);
+		// Only with opponent:=true
+		subOppWorld = create_subscription<br_interfaces::msg::WorldState>(
+			"/br_opp/world", rclcpp::QoS(1).reliable().transient_local(),
+			[this](const br_interfaces::msg::WorldState::SharedPtr msg){ i32OppScore = msg->score_estimate; }
+		);
+		subOppPose = create_subscription<geometry_msgs::msg::PoseStamped>(
+			"/br_opp/pose", 5, [this](const geometry_msgs::msg::PoseStamped::SharedPtr msg){
+				const double d = std::hypot(msg->pose.position.x - f64X, msg->pose.position.y - f64Y);
+				if(world.match_time <= 0.0 || d >= f64OppDist) return;
+				f64OppDist = d;
+				f64OppTime = world.match_time;
+			}
+		);
 	}
 
 	~br_rbc_gazebo_match_check() override{
@@ -104,6 +118,7 @@ class br_rbc_gazebo_match_check : public rclcpp::Node{
 		check_result(i32Stuck == 0, text);
 		printf("INFO: way off the path: mean %.3f m, max %.3f m at (%.2f, %.2f)\n",
 			i32Off > 0 ? f64OffSum / i32Off : 0.0, f64OffMax, f64OffX, f64OffY);
+		if(i32OppScore >= 0) printf("INFO: opponent score %d, middle to middle at least %.2f m, at %.1f s\n", i32OppScore, f64OppDist, f64OppTime);
 		printf("SUMMARY %s score %d placed %d stuck %d gap %.3f off %.3f way %.1f\n",
 			sName.c_str(), world.score_estimate, i32PlacedMax, i32Stuck, f64Gap, f64OffMax, f64Way);
 		printf("RESULT: %s\n", i32Fail == 0 && !bStop ? "PASS" : "FAIL");
@@ -134,7 +149,7 @@ class br_rbc_gazebo_match_check : public rclcpp::Node{
 		if(more > 0) i32Picked += more;
 		world = *m;
 		int n = 0;
-		for(const auto& s : m->spots) for(const uint8_t type : s.layer_type) n += type != 0;
+		for(const auto& s : m->spots) for(size_t k = 0; k < 3; k++) n += s.layer_type[k] != 0 && s.layer_team[k] == m->team;
 		i32PlacedMax = std::max(i32PlacedMax, n);
 	}
 
@@ -241,6 +256,10 @@ class br_rbc_gazebo_match_check : public rclcpp::Node{
 	rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr subCmd;
 	rclcpp::Subscription<nav_msgs::msg::Path>::SharedPtr subPath;
 	rclcpp::Subscription<br_interfaces::msg::WorldState>::SharedPtr subWorld;
+	rclcpp::Subscription<br_interfaces::msg::WorldState>::SharedPtr subOppWorld;
+	rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr subOppPose;
+	int i32OppScore = -1;
+	double f64OppDist = 99.0, f64OppTime = 0.0;
 	br_interfaces::msg::WorldState world;
 	geometry_msgs::msg::Twist cmd;
 	nav_msgs::msg::Path path;

@@ -19,6 +19,7 @@
 
 // ROS2 RCLCPP
 #include <rclcpp/rclcpp.hpp>
+#include <geometry_msgs/msg/pose_stamped.hpp>
 #include <ament_index_cpp/get_package_share_directory.hpp>
 
 // BR messages and field
@@ -34,6 +35,8 @@
 #define CARRY_X				0.225	// m, carried blocks in front of the mast (placeholder)
 #define CARRY_Z				0.376	// m, over the floor, top of the lowest arm (placeholder)
 #define TRANSFER_D			0.2		// m, the 4 stacks of the Transfer Area are at +-this
+#define RAMP_Y_GROUND		2.7		// m, ramp_y_ground of br_gazebo_terrain
+#define RAMP_Y_TOP			-0.8	// m, ramp_y_top of br_gazebo_terrain
 #define HIDE_Z				-5.0	// m, a block that is nowhere
 #define STORAGE_WAIT_SEC	1.0		// s, then a block comes from the storage
 #define REPEAT_SEC			0.5		// s, a new pose is sent again for this time
@@ -52,6 +55,7 @@ struct tPlace{
 	std::string kind;		// earth_blue, earth_red, sky
 	bool bFlip = false;		// sky block, blue half up
 	int i32Carry = -1;		// on the robot, 0 lower, 1 upper, -1 fixed
+	bool bOpponent = false;	// carried by the opponent
 	bool bFromStorage = false;
 	tPose3 pose;
 	int i32Block = -1;		// index in the list of this kind
@@ -99,6 +103,15 @@ class br_rbc_gazebo_blocks : public gazebo::ModelPlugin{
 		subTransfer = node->create_subscription<br_interfaces::msg::TransferAreaState>(
 			"/br/transfer_area", rclcpp::SensorDataQoS().keep_last(2),
 			std::bind(&br_rbc_gazebo_blocks::blocks_transferCallback, this, std::placeholders::_1)
+		);
+		// The other team, only with br_opponent
+		subOppWorld = node->create_subscription<br_interfaces::msg::WorldState>(
+			"/br_opp/world", rclcpp::QoS(1).reliable().transient_local(),
+			std::bind(&br_rbc_gazebo_blocks::blocks_oppWorldCallback, this, std::placeholders::_1)
+		);
+		subOppPose = node->create_subscription<geometry_msgs::msg::PoseStamped>(
+			"/br_opp/pose", rclcpp::QoS(5),
+			std::bind(&br_rbc_gazebo_blocks::blocks_oppPoseCallback, this, std::placeholders::_1)
 		);
 		executor = std::make_shared<rclcpp::executors::SingleThreadedExecutor>();
 		executor->add_node(node);
@@ -171,20 +184,71 @@ class br_rbc_gazebo_blocks : public gazebo::ModelPlugin{
 		u8Mustika = msg->mustika_state;
 
 		// Robot first, a placed block is the one that it carried
+		blocks_carry("carry_", *msg, bBlue, false);
+		msgWorld = msg;
+		blocks_spots();
+	}
+
+	void blocks_oppWorldCallback(const br_interfaces::msg::WorldState::SharedPtr msg){
+		std::lock_guard<std::mutex> lock(mtx);
+		const std::string kind = bBlue ? "earth_red" : "earth_blue";
+		blocks_carry("opp_carry_", *msg, !bBlue, true);
+		blocks_transfer("opp_tr_", kind, msg->transfer_earth, EARTH_SIZE);
+		blocks_transfer("opp_tr_", "sky", msg->transfer_sky, SKY_SIZE);
+		blocks_settle("opp_tr_");
+		msgOppWorld = msg;
+		blocks_spots();
+	}
+
+	void blocks_oppPoseCallback(const geometry_msgs::msg::PoseStamped::SharedPtr msg){
+		std::lock_guard<std::mutex> lock(mtx);
+		const double x = msg->pose.position.x, y = msg->pose.position.y;
+		// Floor under it: ground, ramp (tilted), L1 or L2, like br_gazebo_terrain
+		double z = 0.0, tilt = 0.0;
+		if(std::fabs(x) < 1.5 && std::fabs(y) < 1.5 && msgOppWorld && msgOppWorld->br_tier == 2) z = spec->tier(br::Tier::L2).z;
+		else if(std::fabs(x) < 3.0 && std::fabs(y) < 3.0) z = spec->tier(br::Tier::L1).z;
+		else if(std::fabs(x) < 4.0 && y > -1.8 && y < RAMP_Y_GROUND){
+			const double l1 = spec->tier(br::Tier::L1).z;
+			z = l1 * std::min(1.0, (RAMP_Y_GROUND - y) / (RAMP_Y_GROUND - RAMP_Y_TOP));
+			if(y > RAMP_Y_TOP) tilt = -std::atan(l1 / (RAMP_Y_GROUND - RAMP_Y_TOP));
+		}
+		const double yaw = 2.0 * std::atan2(msg->pose.orientation.z, msg->pose.orientation.w);
+		oppPose = tPose3(
+			ignition::math::Vector3d(x, y, z + f64BaseHeight),
+			ignition::math::Quaterniond(tilt, 0.0, 0.0) * ignition::math::Quaterniond(0.0, 0.0, yaw)
+		);
+		bOppPose = true;
+	}
+
+	void blocks_carry(const std::string& prefix, const br_interfaces::msg::WorldState& msg, bool blue, bool opponent){
 		for(size_t slot = 0; slot < 2; slot++){
-			const uint8_t type = slot < msg->carry.size() ? msg->carry[slot] : 0;
-			const std::string key = "carry_" + std::to_string(slot);
+			const uint8_t type = slot < msg.carry.size() ? msg.carry[slot] : 0;
+			const std::string key = prefix + std::to_string(slot);
 			if(type != 1 && type != 2){
 				blocks_drop(key);
 				continue;
 			}
 			tPlace p;
-			p.kind = type == 1 ? "earth_" + sTeam : "sky";
-			p.bFlip = type == 2 && bBlue;
+			p.kind = type == 1 ? (blue ? "earth_blue" : "earth_red") : "sky";
+			p.bFlip = type == 2 && blue;
 			p.i32Carry = static_cast<int>(slot);
+			p.bOpponent = opponent;
 			blocks_want(key, p);
 		}
-		for(const auto& s : msg->spots){
+	}
+
+	// Both teams send all spots, the higher tower is the newer one
+	void blocks_spots(){
+		std::map<std::string, br_interfaces::msg::SpotState> spots;
+		for(const auto& msg : {msgWorld, msgOppWorld}){
+			if(!msg) continue;
+			for(const auto& s : msg->spots){
+				const auto it = spots.find(s.id);
+				if(it == spots.end() || s.height > it->second.height) spots[s.id] = s;
+			}
+		}
+		for(const auto& kv : spots){
+			const auto& s = kv.second;
 			const br::PoiSpec* poi = spec->findPoi(s.id);
 			if(!poi) continue;
 			double z = spec->tier(static_cast<br::Tier>(std::min<uint8_t>(s.tier, 2))).z;
@@ -208,44 +272,46 @@ class br_rbc_gazebo_blocks : public gazebo::ModelPlugin{
 
 	void blocks_transferCallback(const br_interfaces::msg::TransferAreaState::SharedPtr msg){
 		std::lock_guard<std::mutex> lock(mtx);
-		blocks_transfer("earth_" + sTeam, msg->n_earth, EARTH_SIZE);
-		blocks_transfer("sky", msg->n_sky, SKY_SIZE);
-		blocks_settle();
+		blocks_transfer("tr_", "earth_" + sTeam, msg->n_earth, EARTH_SIZE);
+		blocks_transfer("tr_", "sky", msg->n_sky, SKY_SIZE);
+		blocks_settle("tr_");
 	}
 
 	// 8 slots, 4 stacks of 2. The stacks far from the robot fill first, it stands
 	// close to the others. A pick takes the newest block of its kind
-	void blocks_transfer(const std::string& kind, int want, double size){
+	void blocks_transfer(const std::string& prefix, const std::string& kind, int want, double size){
 		int have = 0;
-		for(int i = 0; i < 8; i++) have += blocks_slotKind(i) == kind;
+		for(int i = 0; i < 8; i++) have += blocks_slotKind(prefix, i) == kind;
 		for(int i = 7; i >= 0 && have > want; i--){
-			if(blocks_slotKind(i) != kind) continue;
-			blocks_drop("tr_" + std::to_string(i));
+			if(blocks_slotKind(prefix, i) != kind) continue;
+			blocks_drop(prefix + std::to_string(i));
 			have--;
 		}
 		const br::PoiSpec* poi = spec->findPoi("transfer");
 		for(int i = 0; poi && i < 8 && have < want; i++){
-			if(!blocks_slotKind(i).empty()) continue;
+			if(!blocks_slotKind(prefix, i).empty()) continue;
 			tPlace p;
 			p.kind = kind;
 			p.bFromStorage = true;
-			const double out = poi->pose.x > 0.0 ? TRANSFER_D : -TRANSFER_D;
+			// The area of the opponent is mirrored in x
+			const double x = prefix == "tr_" ? poi->pose.x : -poi->pose.x;
+			const double out = x > 0.0 ? TRANSFER_D : -TRANSFER_D;
 			p.pose = blocks_fixed(
-				poi->pose.x + (i < 4 ? out : -out), poi->pose.y + ((i % 2) ? TRANSFER_D : -TRANSFER_D),
+				x + (i < 4 ? out : -out), poi->pose.y + ((i % 2) ? TRANSFER_D : -TRANSFER_D),
 				spec->tier(br::Tier::L1).z + size / 2.0, false
 			);
-			blocks_want("tr_" + std::to_string(i), p);
+			blocks_want(prefix + std::to_string(i), p);
 			have++;
 		}
 	}
 
 	// Slots 0 1 4 5 are on the floor, 2 3 6 7 on top of them. An upper block
 	// lies on the one below, or on the floor when that one is gone
-	void blocks_settle(){
+	void blocks_settle(const std::string& prefix){
 		for(int i : {2, 3, 6, 7}){
-			const auto up = mapPlaces.find("tr_" + std::to_string(i));
+			const auto up = mapPlaces.find(prefix + std::to_string(i));
 			if(up == mapPlaces.end()) continue;
-			const std::string low = blocks_slotKind(i - 2);
+			const std::string low = blocks_slotKind(prefix, i - 2);
 			const double z = spec->tier(br::Tier::L1).z + (low.empty() ? 0.0 : blocks_size(low));
 			up->second.pose.Pos().Z(z + blocks_size(up->second.kind) / 2.0);
 		}
@@ -255,8 +321,8 @@ class br_rbc_gazebo_blocks : public gazebo::ModelPlugin{
 		return kind == "sky" ? SKY_SIZE : EARTH_SIZE;
 	}
 
-	std::string blocks_slotKind(int i) const{
-		const auto it = mapPlaces.find("tr_" + std::to_string(i));
+	std::string blocks_slotKind(const std::string& prefix, int i) const{
+		const auto it = mapPlaces.find(prefix + std::to_string(i));
 		return it == mapPlaces.end() ? "" : it->second.kind;
 	}
 
@@ -274,14 +340,19 @@ class br_rbc_gazebo_blocks : public gazebo::ModelPlugin{
 		std::lock_guard<std::mutex> lock(mtx);
 		const double t = robot->GetWorld()->SimTime().Double();
 		const tPose3 base = robot->WorldPose();
-		double carryTop = CARRY_Z;
+		double carryTop = CARRY_Z, oppTop = CARRY_Z;
+		if(bOppPose){
+			if(!opponent) opponent = robot->GetWorld()->ModelByName("br_opponent");
+			if(opponent) blocks_move(opponent, oppPose);
+		}
 		for(auto& kv : mapPlaces){
 			tPlace& p = kv.second;
 			if(p.i32Carry >= 0){
 				// carry_0 comes before carry_1 in the map, so this is one stack
 				const double size = blocks_size(p.kind);
-				p.pose = blocks_onRobot(base, carryTop + size / 2.0, p.bFlip);
-				carryTop += size;
+				double& top = p.bOpponent ? oppTop : carryTop;
+				p.pose = blocks_onRobot(p.bOpponent ? oppPose : base, top + size / 2.0, p.bFlip);
+				top += size;
 			}
 			if(p.i32Block < 0 && !blocks_take(kv.first, p, t)) continue;
 			blocks_move(mapBlocks[p.kind][p.i32Block].model, p.pose);
@@ -351,13 +422,15 @@ class br_rbc_gazebo_blocks : public gazebo::ModelPlugin{
 		}
 	}
 
-	gazebo::physics::ModelPtr robot, mustika;
+	gazebo::physics::ModelPtr robot, mustika, opponent;
 	gazebo::event::ConnectionPtr conUpdate;
 	rclcpp::Node::SharedPtr node;
 	rclcpp::executors::SingleThreadedExecutor::SharedPtr executor;
 	std::thread thSpin;
 	rclcpp::Subscription<br_interfaces::msg::WorldState>::SharedPtr subWorld;
 	rclcpp::Subscription<br_interfaces::msg::TransferAreaState>::SharedPtr subTransfer;
+	rclcpp::Subscription<br_interfaces::msg::WorldState>::SharedPtr subOppWorld;
+	rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr subOppPose;
 
 	std::string sTeam;
 	bool bBlue = true;
@@ -371,6 +444,9 @@ class br_rbc_gazebo_blocks : public gazebo::ModelPlugin{
 	bool bHide = false;
 	bool bMustikaCarried = false;
 	uint8_t u8Mustika = 0;
+	br_interfaces::msg::WorldState::SharedPtr msgWorld, msgOppWorld;
+	tPose3 oppPose;
+	bool bOppPose = false;
 };
 
 GZ_REGISTER_MODEL_PLUGIN(br_rbc_gazebo_blocks)

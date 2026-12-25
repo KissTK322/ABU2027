@@ -26,6 +26,13 @@ struct LocalizationParams{
 	// The initial pose is sent from it. All zeros = map frame is field frame (real robot)
 	std::vector<double> origin = {0.0, 0.0, 0.0, 0.0};
 	double timeout_s = 5.0;
+	// Wait between finish and start. A scan from before the finish that comes
+	// after the start stops cartographer_node ("Non-sorted data added to queue")
+	double start_wait_s = 0.3;
+	// A trajectory runs at least this long before the finish. With less than
+	// 3 nodes the last optimization also stops cartographer_node
+	// (standing it makes one node in motion_filter.max_time_seconds, 0.5 s)
+	double min_run_s = 3.0;
 };
 
 class LocalizationClient{

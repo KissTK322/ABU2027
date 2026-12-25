@@ -31,6 +31,7 @@ struct AreaSpec {
 	Tier tier = Tier::Ground;
 	Shape shape;
 	bool shared = false;
+	bool no_turn = false; // no floor area, the path keeps its yaw inside
 	Provenance prov;
 };
 
@@ -87,7 +88,7 @@ class FieldSpec {
 	const std::string& frameId() const { return frame_id_; }
 
 	const TierSpec& tier(Tier t) const { return tiers_[static_cast<size_t>(t)]; }
-	std::vector<AreaSpec> areasFor(Tier t) const;
+	std::vector<AreaSpec> areasFor(Tier t) const; // without the no_turn areas
 	std::vector<ObstacleSpec> obstaclesFor(Tier t) const;
 	const std::vector<AreaSpec>& areas() const { return areas_; }
 	const std::vector<ObstacleSpec>& obstacles() const { return obstacles_; }

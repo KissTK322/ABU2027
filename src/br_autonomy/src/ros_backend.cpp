@@ -107,6 +107,16 @@ void RosBackend::br_transferCallback(br_interfaces::msg::TransferAreaState::Cons
 	transfer_.stamp = transfer_rx_;
 }
 
+bool RosBackend::lookup(const std::string& sTo, const std::string& sFrom, const tf2::TimePoint& t, br::Pose2& out){
+	try{
+		const auto tf = tf_buf_.lookupTransform(sTo, sFrom, t);
+		out = br::Pose2{tf.transform.translation.x, tf.transform.translation.y, yawOf(tf.transform.rotation)};
+		return true;
+	}catch(const tf2::TransformException&){
+		return false;
+	}
+}
+
 void RosBackend::update(){
 	const double t = now();
 	try{
@@ -121,7 +131,8 @@ void RosBackend::update(){
 	}catch(const tf2::TransformException&){
 		tf_ok_ = false;
 	}
-	nav_.update(t);
+	if(tf_ok_) nav_.update(t, pose_);
+	else nav_.update(t);
 }
 
 void RosBackend::br_publishPath(const std::vector<br::Pose2>& wps){

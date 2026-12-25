@@ -11,6 +11,8 @@ Run :
 ```
 ros2 run br_sim br_sim --scenario src/br_stack/br_sim/scenarios/tr_follow_no_opp.yaml --strategy lookahead --runs 2000 --seed 1 --out runs.json --quiet
 ```
+`SimPlayer` (`src/sim_player.hpp`) plays one team step by step on a clock from outside, `br_opponent` uses it.
+
 `--quiet` prints the summary only. Same seed gives byte-identical JSON.
 
 `--max-tier L1|L2` (or `max_tier:` in the scenario YAML) sets the highest tier the BR plays, default is `planner.max_tier` of `planner.yaml`

@@ -3,6 +3,8 @@
 
 #include "nav_handshake.hpp"
 
+#include <cmath>
+
 namespace br_autonomy{
 
 using br_bt::OpStatus;
@@ -22,6 +24,19 @@ OpStatus NavHandshake::status() const{
 void NavHandshake::start(const std::vector<br::Pose2>& wps, double est_time_s, double now){
 	wps_ = wps;
 	est_ = est_time_s;
+	// Stood against something: go back the way the robot came, then the new path
+	if(stalled_ && p_.backoff_m > 0 && !wps_.empty()){
+		for(size_t i = trail_.size(); i-- > 0;){
+			if(std::hypot(trail_[i].x - wps_[0].x, trail_[i].y - wps_[0].y) < p_.backoff_m) continue;
+			br::Pose2 back = trail_[i];
+			back.yaw = wps_[0].yaw;
+			wps_.insert(wps_.begin() + 1, back);
+			est_ += 2.0;
+			break;
+		}
+	}
+	stalled_ = false;
+	t_stand_ = -1;
 	detail_.clear();
 	if(st_ == State::Stopping || st_ == State::WaitStarting || st_ == State::Running){
 		io_.publish_stop(); // the tracker is (or may be) busy: stop it first, the path follows the echo
@@ -74,6 +89,26 @@ void NavHandshake::onStat(const std::string& s, double now){
 			break;
 		default: break; // Idle / Succeeded / Failed: nothing is expected
 	}
+}
+
+void NavHandshake::update(double now, const br::Pose2& pose){
+	if(trail_.empty() || std::hypot(pose.x - trail_.back().x, pose.y - trail_.back().y) > 0.05){
+		trail_.push_back(pose);
+		if(trail_.size() > 40) trail_.erase(trail_.begin());
+	}
+	const double turn = std::fabs(std::remainder(pose.yaw - stand_.yaw, 2.0 * M_PI));
+	if(st_ != State::Running || t_stand_ < 0 || turn > p_.stall_yaw ||
+	   std::hypot(pose.x - stand_.x, pose.y - stand_.y) > p_.stall_dist){
+		stand_ = pose;
+		t_stand_ = now;
+	}else if(p_.stall_s > 0 && now - t_stand_ > p_.stall_s){
+		io_.publish_stop();
+		ignore_canceled_until_ = now + p_.ignore_window_s;
+		stalled_ = !wps_.empty() && std::hypot(pose.x - wps_.back().x, pose.y - wps_.back().y) > p_.near_goal;
+		++stalls_;
+		fail("stuck: the robot does not move");
+	}
+	update(now);
 }
 
 void NavHandshake::update(double now){

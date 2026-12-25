@@ -2,10 +2,12 @@
 // Robot Club KMITL (RB27) BR team
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <functional>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
@@ -35,8 +37,15 @@ BrVisionNode::BrVisionNode(const rclcpp::NodeOptions& options) : Node("br_vision
 	declare_parameter("always_on", false);
 	get_parameter("always_on", bAlwaysOn);
 
-	declare_parameter("max_fps", 10.0);
+	declare_parameter("use_enable", true);
+	get_parameter("use_enable", bUseEnable);
+
+	declare_parameter("max_fps", 30.0);
 	get_parameter("max_fps", f64MaxFps);
+
+	// Sim only, waits like a board this many times slower than the PC, 1 is off
+	declare_parameter("board_slowdown", 1.0);
+	get_parameter("board_slowdown", f64BoardSlowdown);
 
 	declare_parameter("map_frame_id", "map");
 	get_parameter("map_frame_id", sMapFrameId);
@@ -144,6 +153,14 @@ BrVisionNode::BrVisionNode(const rclcpp::NodeOptions& options) : Node("br_vision
 	declare_parameter("min_top_clearance", tChecker.min_top_clearance);
 	get_parameter("min_top_clearance", tChecker.min_top_clearance);
 
+	// Search for the block around its map position, for the error of the robot pose
+	declare_parameter("search_m", 0.25);
+	get_parameter("search_m", tChecker.search_m);
+	declare_parameter("search_z", tChecker.search_z);
+	get_parameter("search_z", tChecker.search_z);
+	declare_parameter("half_sides", tChecker.half_sides);
+	get_parameter("half_sides", tChecker.half_sides);
+
 	declare_parameter("aruco_marker_length", 0.10);
 	get_parameter("aruco_marker_length", f64ArucoLength);
 
@@ -189,17 +206,7 @@ BrVisionNode::BrVisionNode(const rclcpp::NodeOptions& options) : Node("br_vision
 		image_transport::create_publisher(this, "/br/vision/debug_image");
 
 	// Sub
-	subImage =
-		image_transport::create_subscription(
-			this,
-			"image_raw",
-			std::bind(
-				&BrVisionNode::vis_imageCallback,
-				this,
-				std::placeholders::_1),
-			"raw",
-			rmw_qos_profile_sensor_data
-		);
+	vis_openCamera();
 
 	subCameraInfo =
 		create_subscription<sensor_msgs::msg::CameraInfo>(
@@ -223,11 +230,52 @@ BrVisionNode::BrVisionNode(const rclcpp::NodeOptions& options) : Node("br_vision
 				std::placeholders::_1)
 		);
 
+	// The autonomy turns the camera on and off. On until the first message
+	if(bUseEnable)
+		subEnable =
+			create_subscription<std_msgs::msg::Bool>(
+				"/br/vision/enable",
+				qosWorld,
+				std::bind(
+					&BrVisionNode::vis_enableCallback,
+					this,
+					std::placeholders::_1)
+			);
+
 	RCLCPP_INFO(
 		this->get_logger(),
 		"BR vision started : mode=%s",
 		sMode.c_str()
 	);
+}
+
+void BrVisionNode::vis_openCamera(){
+	subImage =
+		image_transport::create_subscription(
+			this,
+			"image_raw",
+			std::bind(
+				&BrVisionNode::vis_imageCallback,
+				this,
+				std::placeholders::_1),
+			"raw",
+			rmw_qos_profile_sensor_data
+		);
+}
+
+// Off: no image comes in at all, that saves more than only skipping the work
+void BrVisionNode::vis_enableCallback(const std_msgs::msg::Bool::SharedPtr msg){
+	if(msg->data == bCameraOn) return;
+	bCameraOn = msg->data;
+	lastFrameTime = rclcpp::Time(0, 0, get_clock()->get_clock_type());
+	f64Late = 0.0;
+	f64ShownFps = 0.0;
+	if(bCameraOn){
+		vis_openCamera();
+	}else{
+		subImage.shutdown();
+		vis_publishOff();
+	}
 }
 
 void BrVisionNode::vis_loadField(br::Team team){
@@ -264,6 +312,7 @@ void BrVisionNode::vis_loadField(br::Team team){
 }
 
 void BrVisionNode::vis_worldCallback(const br_interfaces::msg::WorldState::SharedPtr msg){
+	if(!bCameraOn) vis_publishOff();
 	vis_loadField(msg->team == 0 ? br::Team::Red : br::Team::Blue);
 	f64BaseX = msg->br_pose.x;
 	f64BaseY = msg->br_pose.y;
@@ -378,9 +427,19 @@ bool BrVisionNode::vis_getCameraPose(br_vision::Pose3& mapFromCam){
 void BrVisionNode::vis_imageCallback(const sensor_msgs::msg::Image::ConstSharedPtr& msg){
 	if(!vis_needed()) return;
 
-	// Skip frames that come faster than max_fps
-	const rclcpp::Time tNow = now();
-	if(f64MaxFps > 0.0 && lastFrameTime.nanoseconds() != 0 && (tNow - lastFrameTime).seconds() < 0.9 / f64MaxFps) return;
+	// Skip frames that come faster than max_fps. Time of the image, not of the callback
+	rclcpp::Time tNow(msg->header.stamp, get_clock()->get_clock_type());
+	if(tNow.nanoseconds() == 0) tNow = now();
+	const double dt = lastFrameTime.nanoseconds() != 0 ? (tNow - lastFrameTime).seconds() : 0.0;
+	if(f64MaxFps > 0.0 && dt > 0.0){
+		// A late frame makes the next gap short, that one is not too fast
+		if(dt + f64Late < 0.9 / f64MaxFps) return;
+		f64Late = std::clamp(dt + f64Late - 1.0 / f64MaxFps, 0.0, 1.0 / f64MaxFps);
+	}
+	if(dt > 0.0){
+		const double fps = 1.0 / dt;
+		f64ShownFps = f64ShownFps > 0.0 ? 0.9 * f64ShownFps + 0.1 * fps : fps;
+	}
 	lastFrameTime = tNow;
 
 	// No copy if the image is already bgr8
@@ -408,6 +467,8 @@ void BrVisionNode::vis_imageCallback(const sensor_msgs::msg::Image::ConstSharedP
 }
 
 void BrVisionNode::vis_skyStep(const cv::Mat& bgr, const std_msgs::msg::Header& header, const br_vision::Pose3& mapFromCam){
+	const auto tStart = std::chrono::steady_clock::now();
+
 	// 1. Project the tops and read the colour
 	checker->check(bgr, mapFromCam, tTops, tResults);
 
@@ -462,8 +523,19 @@ void BrVisionNode::vis_skyStep(const cv::Mat& bgr, const std_msgs::msg::Header& 
 		}
 	}
 
+	// 3. Colour boxes, only for the debug image
+	const bool bDebug = pubDebugImage.getNumSubscribers() > 0;
+	if(bDebug) tBoxes = checker->findBoxes(bgr);
+
+	std::chrono::duration<double, std::milli> tUsed = std::chrono::steady_clock::now() - tStart;
+	if(f64BoardSlowdown > 1.0){
+		tUsed *= f64BoardSlowdown;
+		std::this_thread::sleep_until(tStart + std::chrono::duration_cast<std::chrono::steady_clock::duration>(tUsed));
+	}
+	f64DetectMs = f64DetectMs > 0.0 ? 0.9 * f64DetectMs + 0.1 * tUsed.count() : tUsed.count();
+
 	if(pubFov->get_subscription_count() > 0) vis_publishFov(mapFromCam, header.stamp);
-	if(pubDebugImage.getNumSubscribers() > 0)
+	if(bDebug)
 		vis_publishDebug(bgr, header, tResults, bDoTransfer ? &tTransfer : nullptr);
 }
 
@@ -556,6 +628,21 @@ void BrVisionNode::vis_publishFov(const br_vision::Pose3& mapFromCam, const rclc
 	pubFov->publish(mk);
 }
 
+// Black image while the camera is off, so nobody looks at an old one
+void BrVisionNode::vis_publishOff(){
+	if(pubDebugImage.getNumSubscribers() == 0) return;
+	const double textSize = i32DebugWidth / 1280.0;
+	debugSmall = cv::Mat::zeros(i32DebugHeight, i32DebugWidth, CV_8UC3);
+	cv::putText(
+		debugSmall, "CAMERA OFF", cv::Point(i32DebugWidth / 3, i32DebugHeight / 2),
+		cv::FONT_HERSHEY_SIMPLEX, 2.2 * textSize, cv::Scalar(160, 160, 160), 2, cv::LINE_AA
+	);
+	std_msgs::msg::Header header;
+	header.stamp = now();
+	header.frame_id = sOpticalFrameId;
+	pubDebugImage.publish(*cv_bridge::CvImage(header, "bgr8", debugSmall).toImageMsg());
+}
+
 void BrVisionNode::vis_publishDebug(
 	const cv::Mat& bgr,
 	const std_msgs::msg::Header& header,
@@ -566,6 +653,21 @@ void BrVisionNode::vis_publishDebug(
 	cv::resize(bgr, debugSmall, cv::Size(i32DebugWidth, i32DebugHeight), 0.0, 0.0, cv::INTER_AREA);
 	const float sx = static_cast<float>(i32DebugWidth) / static_cast<float>(bgr.cols);
 	const float sy = static_cast<float>(i32DebugHeight) / static_cast<float>(bgr.rows);
+	const double textSize = i32DebugWidth / 1280.0;
+	for(const auto& b : tBoxes){
+		const bool bRed = b.colour == br_vision::Colour::Red;
+		const cv::Scalar col = bRed ? cv::Scalar(0, 255, 255) : cv::Scalar(255, 255, 0);
+		const cv::Rect r(cvRound(b.box.x * sx), cvRound(b.box.y * sy), cvRound(b.box.width * sx), cvRound(b.box.height * sy));
+		cv::rectangle(debugSmall, r, col, 2);
+		const std::string sName = cv::format("%s %.2f", bRed ? "red" : "blue", b.fill);
+		cv::putText(debugSmall, sName, cv::Point(r.x + 4, r.y + cvRound(28 * textSize)), cv::FONT_HERSHEY_SIMPLEX, textSize, col, 1, cv::LINE_AA);
+		// A held block in front of the camera
+		if(b.box.area() * b.fill > 0.6 * bgr.cols * bgr.rows)
+			cv::putText(
+				debugSmall, "VIEW BLOCKED", cv::Point(i32DebugWidth / 4, i32DebugHeight / 2),
+				cv::FONT_HERSHEY_SIMPLEX, 2.2 * textSize, cv::Scalar(255, 255, 255), 2, cv::LINE_AA
+			);
+	}
 	for(const auto& t : tops){
 		std::vector<cv::Point> poly;
 		for(const auto& p : t.poly) poly.push_back(cv::Point(cvRound(p.x * sx), cvRound(p.y * sy)));
@@ -589,6 +691,15 @@ void BrVisionNode::vis_publishDebug(
 			);
 		}
 	}
+	// Frames per second and time of one frame
+	std::string sInfo = cv::format("%.1f fps  detect %.1f ms", f64ShownFps, f64DetectMs);
+	if(f64BoardSlowdown > 1.0) sInfo += cv::format("  (board guess, PC x%.1f)", f64BoardSlowdown);
+	const int barH = cvRound(40 * textSize);
+	cv::rectangle(debugSmall, cv::Rect(0, i32DebugHeight - barH, i32DebugWidth, barH), cv::Scalar(0, 0, 0), cv::FILLED);
+	cv::putText(
+		debugSmall, sInfo, cv::Point(6, i32DebugHeight - cvRound(12 * textSize)),
+		cv::FONT_HERSHEY_SIMPLEX, textSize, cv::Scalar(255, 255, 255), 1, cv::LINE_AA
+	);
 	cv_bridge::CvImage out(header, "bgr8", debugSmall);
 	pubDebugImage.publish(*out.toImageMsg());
 }

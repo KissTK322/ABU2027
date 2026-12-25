@@ -241,6 +241,7 @@ FieldSpec FieldSpec::load(const std::string& path, Team team){
 		a.tier = asTier(req(n, ap, "tier"), child(ap, "tier"));
 		a.shape = parseShape(n, ap);
 		a.shared = n["shared"].IsDefined() ? asBool(n["shared"], child(ap, "shared")) : false;
+		a.no_turn = n["no_turn"].IsDefined() ? asBool(n["no_turn"], child(ap, "no_turn")) : false;
 		a.prov = readProv(n);
 		if(mirror) a.shape = mirrorShape(a.shape);
 		fs.areas_.push_back(std::move(a));
@@ -357,7 +358,7 @@ FieldSpec FieldSpec::load(const std::string& path, Team team){
 std::vector<AreaSpec> FieldSpec::areasFor(Tier t) const {
 	std::vector<AreaSpec> out;
 	for(const auto& a : areas_)
-		if(a.tier == t) out.push_back(a);
+		if(a.tier == t && !a.no_turn) out.push_back(a);
 	return out;
 }
 

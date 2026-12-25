@@ -40,6 +40,11 @@ class br_rbc_gz_cloud_filter : public rclcpp::Node{
 		declare_parameter("min_z", -1000.0);
 		get_parameter("min_z", f64MinZ);
 
+		// Points above this height over base_link are dropped, off by default. A flat
+		// ceiling matches at any xy like the floor and breaks the map (Diamond Hall)
+		declare_parameter("max_z", 1000.0);
+		get_parameter("max_z", f64MaxZ);
+
 		// Floor points (z below floor_z in the sensor
 		// frame) are thinned, keep one in floor_keep
 		// The flat floor matches at any xy, many floor
@@ -118,6 +123,7 @@ class br_rbc_gz_cloud_filter : public rclcpp::Node{
 	double f64Min = 0.3;
 	double f64Max = 29.5;
 	double f64MinZ = -1000.0;
+	double f64MaxZ = 1000.0;
 	double f64Tilt = 0.0;
 	double f64Sin = 0.0;
 	double f64Cos = 1.0;
@@ -198,7 +204,7 @@ class br_rbc_gz_cloud_filter : public rclcpp::Node{
 		const double r = std::sqrt(static_cast<double>(x) * x + static_cast<double>(y) * y + static_cast<double>(z) * z);
 		// Height in the base_link frame (rotation about y by the tilt)
 		const double zb = -x * f64Sin + z * f64Cos;
-		if(zb < f64MinZ || r < f64Min || r > f64Max)
+		if(zb < f64MinZ || zb > f64MaxZ || r < f64Min || r > f64Max)
 			return false;
 		iRange++;
 		if(zb < f64FloorZ && (iFloor++ % iFloorKeep) != 0)

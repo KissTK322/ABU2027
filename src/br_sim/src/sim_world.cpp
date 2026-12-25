@@ -143,9 +143,14 @@ bool SimWorld::supplyReady() const {
 
 // ---- primitives -------------------------------------------------------------
 
+double SimWorld::moveProgress() const {
+	if(move_.status != OpStatus::Running || move_.t1 <= move_.t0) return 1.0;
+	return std::clamp((truth_.t - move_.t0) / (move_.t1 - move_.t0), 0.0, 1.0);
+}
+
 br::Pose2 SimWorld::brPose() const {
 	if(move_.status != OpStatus::Running) return truth_.br.pose;
-	const double f = move_.t1 > move_.t0 ? std::clamp((truth_.t - move_.t0) / (move_.t1 - move_.t0), 0.0, 1.0) : 1.0;
+	const double f = moveProgress();
 	br::Pose2 p;
 	p.x = move_.from.x + f * (move_.req.target.x - move_.from.x);
 	p.y = move_.from.y + f * (move_.req.target.y - move_.from.y);

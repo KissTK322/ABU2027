@@ -68,6 +68,54 @@ TEST(TierEvents, RampUpDriveSetsL1AndItsGrid){
 	EXPECT_TRUE(rig.ctx->world.br.entered_L1_once);
 }
 
+// The drive to L1 can stop on the ramp or a few cm before the goal. The ground grid has
+// no cell there, the robot stood for the rest of the match
+TEST(TierEvents, StoppedOnTheRampOrJustBeforeTheGoalStillGetsToL1){
+	for(const br::Pose2& at : {br::Pose2{3.50, 0.40, -1.57}, br::Pose2{3.49, -0.90, -1.57}, br::Pose2{3.19, -1.34, -0.44}}){
+		Rig rig;
+		place(rig, Tier::Ground, rig.ctx->spec.poi("start_B").pose);
+		BT::Tree t = treeOf(rig, R"(<NavigateToPoi poi="transfer"/>)");
+		rig.mock->advance(0.05);
+		ASSERT_EQ(t.tickOnce(), BT::NodeStatus::RUNNING);
+		const br::Pose2 goal = rig.mock->last_path.back();
+		rig.mock->failMotionAt(at);
+		ASSERT_EQ(finish(rig, t), BT::NodeStatus::SUCCESS) << at.x << " " << at.y;
+		EXPECT_EQ(rig.ctx->world.br.tier, Tier::L1);
+		const auto& p = rig.mock->last_path;
+		ASSERT_GE(p.size(), 2u);
+		for(const auto& q : p) EXPECT_LT(q.y, at.y + 0.1) << "never back down the ramp";
+		EXPECT_NEAR(p.back().x, goal.x, 1e-6);
+		EXPECT_NEAR(p.back().y, goal.y, 1e-6);
+		EXPECT_TRUE(rig.mock->violations.empty());
+	}
+}
+
+// The same after the node was stopped (freeze) or failed more than nav_replans times
+TEST(TierEvents, NewStartOnTheRampDrivesTheRestOfThePath){
+	Rig rig;
+	place(rig, Tier::Ground, rig.ctx->spec.poi("start_B").pose);
+	BT::Tree t = treeOf(rig, R"(<NavigateToPoi poi="transfer"/>)");
+	rig.mock->advance(0.05);
+	ASSERT_EQ(t.tickOnce(), BT::NodeStatus::RUNNING);
+	t.haltTree();
+	rig.mock->setPose({3.50, 0.40, -1.57});
+	ASSERT_EQ(finish(rig, t), BT::NodeStatus::SUCCESS);
+	EXPECT_EQ(rig.ctx->world.br.tier, Tier::L1);
+}
+
+// Moved away by hand: no old path, the drive fails as before
+TEST(TierEvents, OldPathIsNotUsedFarFromIt){
+	Rig rig;
+	place(rig, Tier::Ground, rig.ctx->spec.poi("start_B").pose);
+	BT::Tree t = treeOf(rig, R"(<NavigateToPoi poi="transfer"/>)");
+	rig.mock->advance(0.05);
+	ASSERT_EQ(t.tickOnce(), BT::NodeStatus::RUNNING);
+	const int n = rig.mock->n_start_path;
+	rig.mock->failMotionAt({0.0, 2.0, 0.0}); // on L1, far from the path
+	EXPECT_EQ(finish(rig, t), BT::NodeStatus::FAILURE);
+	EXPECT_EQ(rig.mock->n_start_path, n);
+}
+
 TEST(TierEvents, DriveOnTheSameTierKeepsTheTier){
 	Rig rig;
 	place(rig, Tier::L1, rig.ctx->spec.poi("transfer").pose);
@@ -234,6 +282,25 @@ TEST(TierEvents, LongRealDisagreementRaisesTheSuspectFlagOnly){
 	rig.mock->z_offset = 0.0;
 	rig.run(1.0);
 	EXPECT_FALSE(rig.ctx->localization_suspect);
+}
+
+// On the way up the ramp z is between the two floors, this is no alarm
+TEST(TierEvents, RampHeightIsNotSuspect){
+	Rig rig;
+	rig.mock->motion_extra_s = 20.0; // a slow drive
+	rig.press();
+	rig.run(3.0);
+	ASSERT_EQ(rig.ctx->world.br.tier, Tier::Ground);
+	ASSERT_EQ(rig.ctx->leg_tier, Tier::L1);
+	rig.mock->z_offset = 0.5;
+	rig.run(5.0);
+	ASSERT_EQ(rig.ctx->world.br.tier, Tier::Ground);
+	EXPECT_FALSE(rig.ctx->localization_suspect);
+	// Under the ground or over L1 is still wrong
+	rig.mock->z_offset = -0.5;
+	rig.run(4.0);
+	EXPECT_TRUE(rig.ctx->localization_suspect);
+	EXPECT_EQ(rig.ctx->world.br.tier, Tier::Ground);
 }
 
 TEST(TierZMode, ConfirmTierFailsWhenZDisagrees){

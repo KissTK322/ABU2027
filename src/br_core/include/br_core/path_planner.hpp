@@ -66,6 +66,13 @@ void unwrapYaw(std::vector<Pose2>& poses);
 // closer to entry_yaw). Poses before lo and after hi are not changed. Returns the yaw.
 double holdYaw(std::vector<Pose2>& poses, size_t lo, size_t hi, double entry_yaw);
 
+// No turn inside `area`: a path that starts inside keeps its first yaw until it is out,
+// any other path has its last yaw before it goes in. Adds a pose on the edge
+void keepYawInArea(std::vector<Pose2>& poses, const Shape& area);
+// Straight run of `run` m before a path goes into `area`, so the robot is in line with
+// the opening when it comes to it. No change if that would leave the free cells
+void lineUpBeforeArea(std::vector<Pose2>& poses, const Shape& area, const Grid& g, double run = 0.525);
+
 // ---- PoiTimeTable -----------------------------------------------------------
 // Travel time matrix between named nodes (D3.4 point 7), read by the planner in O(1)
 // Ids: POI ids (best approach pose), "<poi>#<k>" per approach pose,

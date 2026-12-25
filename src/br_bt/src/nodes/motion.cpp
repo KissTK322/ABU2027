@@ -2,6 +2,7 @@
 // Robot Club KMITL (RB27) BR team
 #include "br_bt/nodes/motion.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace br_bt {
@@ -33,6 +34,7 @@ bool NavigateToPoiAction::plan(){
 		best = c.router.route(tier, from, poi_, approach_);
 	}
 	if(!best.ok){
+		if(planRest(from)) return true;
 		c.log("route to '" + poi_ + "' failed: " + best.error);
 		return false;
 	}
@@ -44,10 +46,44 @@ bool NavigateToPoiAction::plan(){
 	if(best.legs.empty() || best.legs.front().poses.size() < 2) return false;
 	start_tier_ = tier;
 	end_tier_ = best.legs.front().end_tier;
+	c.leg_tier = end_tier_;
+	leg_ = best.legs.front();
+	leg_poi_ = poi_;
 	const double est = best.time_s;
 	deadline_ = brBackend->now() + (timeout_s_ > 0 ? timeout_s_ : c.params.nav_timeout_factor * est + c.params.nav_timeout_extra_s);
 	idle_since_ = -1;
 	brBackend->startPath(best.legs.front().poses, est);
+	return true;
+}
+
+// Stopped on the ramp or just after it: the grid of the tier we came from has no cell
+// there. Drive the rest of the same path, the tier changes at its end as always
+bool NavigateToPoiAction::planRest(const br::Pose2& from){
+	BrContext& c = *brContext;
+	const auto& p = leg_.poses;
+	if(p.size() < 2 || leg_poi_ != poi_ || leg_.tier == leg_.end_tier || leg_.tier != c.world.br.tier) return false;
+	size_t next = 0;
+	double near = 0.5; // m, farther than this it is not on the path any more
+	for(size_t i = 1; i < p.size(); ++i){
+		const double dx = p[i].x - p[i - 1].x, dy = p[i].y - p[i - 1].y;
+		const double l2 = dx * dx + dy * dy;
+		const double k = l2 > 0 ? std::clamp(((from.x - p[i - 1].x) * dx + (from.y - p[i - 1].y) * dy) / l2, 0.0, 1.0) : 0.0;
+		const double d = std::hypot(from.x - p[i - 1].x - k * dx, from.y - p[i - 1].y - k * dy);
+		if(d < near){
+			near = d;
+			next = i;
+		}
+	}
+	if(next == 0) return false;
+	std::vector<br::Pose2> rest{from};
+	rest.insert(rest.end(), p.begin() + static_cast<long>(next), p.end());
+	c.log("no route from here, driving the rest of the path to " + poi_);
+	start_tier_ = leg_.tier;
+	end_tier_ = leg_.end_tier;
+	c.leg_tier = end_tier_;
+	deadline_ = brBackend->now() + (timeout_s_ > 0 ? timeout_s_ : c.params.nav_timeout_factor * leg_.time_s + c.params.nav_timeout_extra_s);
+	idle_since_ = -1;
+	brBackend->startPath(rest, leg_.time_s);
 	return true;
 }
 

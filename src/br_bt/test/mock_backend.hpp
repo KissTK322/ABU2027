@@ -69,6 +69,9 @@ class MockBackend : public IRobotBackend {
 	}
 	void setTime(double t){ t_ = t; }
 	void setPose(const br::Pose2& p){ pose_ = p; truth.br.pose = p; }
+	// The drive ends here and is not done (tracker stopped, robot hangs)
+	void failMotionAt(const br::Pose2& p){ setPose(p); motion_ = OpStatus::Failed; }
+	std::vector<br::Pose2> last_path;
 
 	// ---- IRobotBackend
 	double now() override { return t_; }
@@ -85,6 +88,7 @@ class MockBackend : public IRobotBackend {
 	void startPath(const std::vector<br::Pose2>& wps, double) override {
 		++n_start_path;
 		log.push_back("startPath");
+		last_path = wps;
 		if(wps.size() < 2) violations.push_back("startPath with < 2 poses");
 		else if(std::hypot(wps.front().x - pose_.x, wps.front().y - pose_.y) > 0.05)
 			violations.push_back("startPath: first pose is not the robot pose");

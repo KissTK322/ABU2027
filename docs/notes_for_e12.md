@@ -28,6 +28,12 @@ was pushed to the E12 repos.
    `atan2(0, 0) = 0`) has the same effect, our `br_traj` now drops those (`dedupe`). With CCMA smoothing on (your
    trajectory maker default) the repeated points do not show, but the missing wrap still does when the heading is
    near +-pi.
+7. **Tracker can stop just before the goal and wait for ever (`iRob_maneuv3r_tracker.cpp`, `irob_goalPoseApproacher`).**
+   When it brakes (`bGoalLocked`) and comes within `walk_goal_tolerance` of a point that is not the last one,
+   `f32FinalCmdVel` is set to 0. In the next loop the time to stop is 0, so the brake branch is not used, and the other
+   branch does nothing because the goal is locked: the speed stays 0 and no `done` is sent. Seen once in most of our
+   sim matches. Idea (not tested, not changed by us): set the 0 only at the last point. Our side: `nav.stall_s` plans
+   again after 2.5 s.
 
 ## cartographer_e12
 

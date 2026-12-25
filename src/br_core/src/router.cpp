@@ -497,13 +497,18 @@ Route MultiTierRouter::routeToTargets(Tier from_tier, const Pose2& from, const s
 		const Prev& pe = prev[static_cast<size_t>(v)];
 		if(pe.kind == Edge::Kind::Intra){
 			const Tier t = cur.end_tier;
-			const PathResult seg = PathBuilder(grid(t), pp_).build(cur.poses.back(), poseOf(v));
+			PathResult seg = PathBuilder(grid(t), pp_).build(cur.poses.back(), poseOf(v));
 			if(!seg.ok){
 				res = Route{};
 				res.error = seg.error;
 				return res;
 			}
 			cur.time_s += tm_.driveTime(seg.poses, tm_.vMax(t));
+			for(const AreaSpec& a : spec_.areas()){
+				if(!a.no_turn || a.tier != t) continue;
+				keepYawInArea(seg.poses, a.shape);
+				lineUpBeforeArea(seg.poses, a.shape, grid(t));
+			}
 			cur.poses.insert(cur.poses.end(), seg.poses.begin() + 1, seg.poses.end());
 		}else if(pe.kind == Edge::Kind::Drive){
 			const Conn& c = conns_[static_cast<size_t>(pe.conn)];

@@ -35,11 +35,13 @@ Mapping and initial pose options are in `docs/localization_howto.md`.
 - ```transfer_area``` ```br_interfaces::msg::TransferAreaState``` blocks seen in the Transfer Area.
 - TF ```map_frame``` to ```base_frame```.
 - ```loc_reset.cloud_topic``` (```/cloud```) ```sensor_msgs::msg::PointCloud2```, only when ```loc_reset.enabled```: the number of points of the last scan is the evidence of a good lidar view.
+- ```loc_fix.cloud_topic``` (```/cloud```) and ```loc_fix.imu_topic``` (```/imu```, 200 Hz), only when ```loc_fix.enabled```.
 #### Published topics
 - ```poses``` ```nav_msgs::msg::Path``` waypoints for the trajectory maker. Reliable, depth 1.
 - ```irob_cmd``` ```irob_msgs::msg::IrobCmdMsg``` ```stop``` to the tracker.
 - ```world``` ```br_interfaces::msg::WorldState``` on change and every ```world_period_s```. Transient_local.
 - ```planned_path``` ```nav_msgs::msg::Path``` last path given to the tracker, only when somebody subscribes.
+- ```/br/vision/enable``` ```std_msgs::msg::Bool``` true only near a complete tower, or while the last block of one is placed (```camera_near_m```, ```camera_half_angle```, ```camera_hold_s```), off for ```camera_reread_s``` after its colour was read. br_vision drops the camera image while it is false. Transient_local.
 - ```grid/<tier>``` ```nav_msgs::msg::OccupancyGrid``` one per tier (ground, L1, L2), only built when somebody subscribes. Transient_local.
 #### Services and actions
 - ```plan_path``` ```br_interfaces::srv::PlanPath``` route for a tier and pose or a POI, first drive leg only.
@@ -68,15 +70,20 @@ Mapping and initial pose options are in `docs/localization_howto.md`.
   ```retreat_distance_m``` ```retreat_trigger_m``` ```block_min_height``` ```tier_z_tol``` behavior tree limits, defaults come from br_bt.
 - ```tier_source``` ```events``` (default) or ```z```. Events: the tier is a state changed by a finished drive connector, a finished climb, a start or retry press, or ```set_world_fact``` with ```tier: ground|L1|L2```. z only sets ```localization_suspect``` in ```world``` when it disagrees for ```tier_suspect_window_s``` by more than ```tier_suspect_margin_m```. ```z``` is the old mode (z decides, ConfirmTier fails on a mismatch).
 - ```nav.starting_timeout_s``` ```nav.stuck_factor``` ```nav.stuck_extra_s``` navigation handshake timers.
+- ```nav.stall_s``` ```nav.backoff_m``` the robot stands for 2.5 s while it has a path: stop, plan again, and first go back 0.25 m the way it came (not when the goal is nearer than 0.3 m).
 - ```localization.mode``` ```none``` or ```cartographer```, plus ```configuration_directory``` ```configuration_basename```
-  ```start_service``` ```finish_service``` ```timeout_s```.
+  ```start_service``` ```finish_service``` ```timeout_s``` ```start_wait_s``` ```min_run_s``` (waits round finish and start: a late scan, or the finish of a very short trajectory, stops cartographer_node).
 - ```loc_reset.*``` localization reset at a reference point (default ```enabled: false```, on in the sim through ```br_drive_gz``` arg ```loc_reset```, not tested on the robot). When the BT has driven to
   a POI of ```pois``` (default ```transfer```, the end of the ramp at the Transfer Area; the end of the last path within ```ref_radius_m``` of it, the tier state is the tier of the POI),
   the robot stands (```still_s```, estimate moves less than ```still_move_m```), the last scan has at least ```min_points``` points (not older than ```cloud_age_s```) and the localization is suspect
   (```localization_suspect```) or the estimate is off the expected pose (end of the path) by more than ```xy_m``` / ```z_m``` / ```yaw_rad``` (0 = off, default), the autonomy calls the localization client
   (finish_trajectory, start_trajectory) at the expected pose. Not when the estimate is farther than ```max_xy_m``` (lost, a reset would be blind), not within ```cooldown_s``` of the last reset,
   and one check per arrival (given up ```arrive_wait_s``` after the arrival when the evidence stays weak). Every check is logged (```LOC_RESET_CHECK```), every reset too (```LOC_RESET```).
-  Logic in `src/ref_reset.cpp` (no ROS, `test/test_ref_reset.cpp`).
+  Logic in `src/ref_reset.cpp` (no ROS, `test/test_ref_reset.cpp`). It can not see an error in x y, see ```loc_fix```.
+- ```loc_fix.*``` correction of the Cartographer pose on L1 and L2 (default ```enabled: false```, on in the sim through ```br_drive_gazebo``` arg ```loc_fix```, not tested on the robot).
+  Every scan: x y from the Central Pillar in ```cloud_topic```, yaw from ```imu_topic``` and the pose of the start or retry zone. The bias of the gyro is learned while the robot stands.
+  The node then owns the static TF ```map``` -> ```map_child``` (```localization.origin``` + correction). ```gain``` part taken per scan, ```max_turn``` no correction in a faster turn.
+  Logic in `src/pillar_pose.cpp` (no ROS, `test/test_pillar_pose.cpp`). It needs an upright lidar and IMU, and a robot that stands straight in the zone: 1 deg is 0.06 m on L1.
 
 `transfer_perception_node` takes ```team``` ```box``` ```target_frame``` ```max_rate_hz``` ```tier_z``` ```cell``` and the
 ```earth_*``` ```sky_*``` ```mustika_*``` thresholds, defaults are in `src/transfer_perception.hpp`.

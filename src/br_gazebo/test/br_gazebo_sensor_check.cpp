@@ -309,8 +309,8 @@ class br_rbc_gazebo_sensor_check : public rclcpp::Node{
 		if(bImu) check_rateRow("/imu", rateImu, 200.0, wall);
 		if(bLidar) check_rateRow("/cloud_raw", rateCloud, 5.0, wall);
 		if(bCamera){
-			check_rateRow("/image_raw", rateImage, 10.0, wall);
-			check_rateRow("/camera_info", rateInfo, 10.0, wall);
+			check_rateRow("/image_raw", rateImage, 30.0, wall);
+			check_rateRow("/camera_info", rateInfo, 30.0, wall);
 		}
 	}
 

@@ -17,7 +17,7 @@ mirrors every coordinate `(x, y, yaw) -> (-x, y, pi - yaw)` (yaw wrapped to (-pi
 | key | content |
 |---|---|
 | `tiers` | `ground`, `L1`, `L2`: `z`, `region` (a shape; L1 is a `union` of the platform and the Transfer Area) |
-| `areas` | map id -> shape + `tier`, optional `shared`; where the BR's vertical projection may be (RS 4) |
+| `areas` | map id -> shape + `tier`, optional `shared`, optional `no_turn: true` (not a floor area, the robot keeps its yaw inside and drives in straight); where the BR's vertical projection may be (RS 4) |
 | `obstacles` | list: `id`, `tier`, shape, optional `h` (m above the tier surface), `note` |
 | `pois` | list: `id`, `type`, `tier`, `pose [x,y,yaw]`, optional `shared`, `accessible` (false = opponent spot), `approach [[x,y,yaw],...]`, `place_from`, `earth_from` |
 | `connectors` | `kind: drive` (`waypoints`, optional `hold_yaw: true`: no yaw change from the 2nd last to the last waypoint, for a ramp) or `kind: mech` (`action`, `cost_s`, `from_pose`/`to_pose` or `generator: L2_edge` + `station_offset`, `station_spacing`) |

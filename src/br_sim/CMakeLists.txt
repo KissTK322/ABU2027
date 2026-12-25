@@ -23,9 +23,10 @@ get_filename_component(BR_BT_SRC_TREES "${CMAKE_CURRENT_SOURCE_DIR}/../br_bt/tre
 get_filename_component(BR_CORE_SRC_CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/../br_core/config" ABSOLUTE)
 
 add_library(br_sim_lib STATIC
-	src/sim_config.cpp src/rng.cpp src/tr_model.cpp src/opponent_model.cpp src/sim_world.cpp src/sim_engine.cpp)
+	src/sim_config.cpp src/rng.cpp src/tr_model.cpp src/opponent_model.cpp src/sim_world.cpp src/sim_engine.cpp src/sim_player.cpp)
 target_include_directories(br_sim_lib PUBLIC
-	$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>)
+	$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
+	$<INSTALL_INTERFACE:include>)
 ament_target_dependencies(br_sim_lib PUBLIC br_core)
 target_link_libraries(br_sim_lib PUBLIC Threads::Threads)
 target_compile_definitions(br_sim_lib PUBLIC
@@ -44,6 +45,11 @@ add_executable(br_sim src/br_sim_main.cpp)
 target_link_libraries(br_sim br_sim_bt)
 
 install(TARGETS br_sim RUNTIME DESTINATION lib/${PROJECT_NAME})
+# Library for br_opponent
+install(DIRECTORY src/ DESTINATION include/${PROJECT_NAME} FILES_MATCHING PATTERN "*.hpp")
+install(TARGETS br_sim_lib EXPORT export_br_sim ARCHIVE DESTINATION lib)
+ament_export_targets(export_br_sim HAS_LIBRARY_TARGET)
+ament_export_dependencies(br_core Threads)
 install(DIRECTORY scenarios scripts DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
@@ -51,6 +57,9 @@ if(BUILD_TESTING)
 	ament_add_gtest(test_sim test/test_sim.cpp)
 	target_link_libraries(test_sim br_sim_lib)
 	target_compile_definitions(test_sim PRIVATE BR_SIM_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test")
+
+	ament_add_gtest(test_player test/test_player.cpp)
+	target_link_libraries(test_player br_sim_lib)
 
 	# T9 acceptance (3): BT engine == planner engine action sequence at zero noise; violations == 0.
 	ament_add_gtest(test_bt_engine test/test_bt_engine.cpp)

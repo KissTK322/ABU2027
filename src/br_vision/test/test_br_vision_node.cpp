@@ -118,7 +118,9 @@ static cv::Mat sceneImage(const cv::Scalar& top){
 	const br_vision::Pose3 pose = br_vision::opticalFromLink(br_vision::poseCompose(base, mount));
 	cv::Mat img = synth::makeBackground(640, 360);
 	synth::drawBox(img, cam, pose, 2.72, -2.72, 0.6, 1.3, 0.35, synth::kGrey());
-	synth::drawBox(img, cam, pose, 2.72, -2.72, 1.3, 1.5, 0.2, top);
+	const bool bRed = top == synth::kRed();
+	synth::drawBox(img, cam, pose, 2.72, -2.72, 1.3, 1.4, 0.2, bRed ? synth::kBlue() : synth::kRed());
+	synth::drawBox(img, cam, pose, 2.72, -2.72, 1.4, 1.5, 0.2, top);
 	synth::addNoise(img, 4.0, 5);
 	return img;
 }
@@ -190,6 +192,22 @@ TEST(VisionNode, NoWorldNoSkyTops){
 		rig.spinUntil([]{return false;}, 130ms);
 	}
 	EXPECT_TRUE(rig.gotTops.empty());
+}
+
+TEST(VisionNode, EnableClosesAndOpensTheCamera){
+	Rig rig(skyOptions());
+	rclcpp::QoS qos(1);
+	qos.reliable().transient_local();
+	auto pubEnable = rig.helper->create_publisher<std_msgs::msg::Bool>("/br/vision/enable", qos);
+	ASSERT_TRUE(rig.connected());	// on until the first message
+	std_msgs::msg::Bool msg;
+	pubEnable->publish(msg);
+	EXPECT_TRUE(rig.spinUntil([&rig]{return rig.pubImage->get_subscription_count() == 0;}));
+	msg.data = true;
+	pubEnable->publish(msg);
+	EXPECT_TRUE(rig.spinUntil([&rig]{return rig.pubImage->get_subscription_count() > 0;}));
+	rig.sendWorld();
+	feedAndExpect(rig, synth::kBlue(), 2);
 }
 
 TEST(VisionNode, ArucoModeGivesIds){

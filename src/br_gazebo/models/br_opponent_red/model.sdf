@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<!-- Opponent robot, red team. Same body as the BR, the model origin is base_link, 0.5 m over the floor.
+	br_gazebo_blocks moves it to /br_opp/pose -->
+<sdf version="1.7">
+  <model name="br_opponent">
+    <static>true</static>
+    <!-- Visual only: our robot can drive through it, gpu_ray and the camera see it -->
+    <link name="body">
+      <visual name="visual">
+        <pose>0 0 -0.48 1.57079632679 0 3.14159265359</pose>
+        <geometry><mesh><uri>model://br_opponent_red/meshes/br_body.obj</uri></mesh></geometry>
+      </visual>
+      <!-- Team colour around the base -->
+      <visual name="team">
+        <pose>0 0 -0.36 0 0 0</pose>
+        <geometry><box><size>0.61 0.61 0.08</size></box></geometry>
+        <material>
+          <ambient>0.77 0.21 0.15 1</ambient>
+          <diffuse>0.77 0.21 0.15 1</diffuse>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>

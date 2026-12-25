@@ -68,7 +68,8 @@ TRAJECTORY_BUILDER_3D.ceres_scan_matcher.rotation_weight = 2e0
 
 TRAJECTORY_BUILDER_3D.motion_filter.max_distance_meters = 0.1
 TRAJECTORY_BUILDER_3D.motion_filter.max_angle_radians = math.rad(5)
-TRAJECTORY_BUILDER_3D.motion_filter.max_time_seconds = 5.0
+-- Keep it small: cartographer_node stops when a trajectory with less than 3 nodes is finished
+TRAJECTORY_BUILDER_3D.motion_filter.max_time_seconds = 0.5
 
 -- RAM advice (found in the Gazebo sim, see docs/localization_howto.md 6.2, not tested on the robot):
 --  * The global search (global_sampling_ratio default 0.003 after global_constraint_search_after_n_seconds)

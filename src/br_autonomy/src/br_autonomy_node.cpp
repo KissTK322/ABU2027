@@ -25,7 +25,13 @@
 #include "br_interfaces/msg/world_state.hpp"
 #include "br_interfaces/srv/plan_path.hpp"
 #include "br_interfaces/srv/set_world_fact.hpp"
+#include "sensor_msgs/msg/imu.hpp"
 #include "sensor_msgs/msg/point_cloud2.hpp"
+#include "sensor_msgs/point_cloud2_iterator.hpp"
+#include "tf2_ros/static_transform_broadcaster.h"
+#include "std_msgs/msg/bool.hpp"
+#include "camera_gate.hpp"
+#include "pillar_pose.hpp"
 #include "ref_reset.hpp"
 #include "ros_backend.hpp"
 #include "sky_top_vote.hpp"
@@ -91,6 +97,21 @@ class BrAutonomyNode : public rclcpp::Node{
 
 		declare_parameter("sky_top_min_conf", 0.6);
 		get_parameter("sky_top_min_conf", f64SkyMinConf);
+
+		// The camera is on only near a complete tower
+		CameraGateParams cg;
+		declare_parameter("camera_near_m", cg.near_m);
+		get_parameter("camera_near_m", cg.near_m);
+
+		declare_parameter("camera_half_angle", cg.half_angle);
+		get_parameter("camera_half_angle", cg.half_angle);
+
+		declare_parameter("camera_hold_s", cg.hold_s);
+		get_parameter("camera_hold_s", cg.hold_s);
+
+		declare_parameter("camera_reread_s", cg.reread_s);
+		get_parameter("camera_reread_s", cg.reread_s);
+		cameraGate = CameraGate(cg);
 
 		declare_parameter("map_frame", "map");
 		get_parameter("map_frame", sFrame);
@@ -173,6 +194,12 @@ class BrAutonomyNode : public rclcpp::Node{
 		declare_parameter("nav.stuck_extra_s", rp.nav.stuck_extra_s);
 		get_parameter("nav.stuck_extra_s", rp.nav.stuck_extra_s);
 
+		declare_parameter("nav.stall_s", rp.nav.stall_s);
+		get_parameter("nav.stall_s", rp.nav.stall_s);
+
+		declare_parameter("nav.backoff_m", rp.nav.backoff_m);
+		get_parameter("nav.backoff_m", rp.nav.backoff_m);
+
 		declare_parameter("localization.mode", "none");
 		get_parameter("localization.mode", rp.loc.mode);
 
@@ -193,6 +220,12 @@ class BrAutonomyNode : public rclcpp::Node{
 
 		declare_parameter("localization.timeout_s", rp.loc.timeout_s);
 		get_parameter("localization.timeout_s", rp.loc.timeout_s);
+
+		declare_parameter("localization.start_wait_s", rp.loc.start_wait_s);
+		get_parameter("localization.start_wait_s", rp.loc.start_wait_s);
+
+		declare_parameter("localization.min_run_s", rp.loc.min_run_s);
+		get_parameter("localization.min_run_s", rp.loc.min_run_s);
 
 		// Localization reset at a reference point (ramp end, Transfer Area), off by default
 		RefResetParams rr;
@@ -225,6 +258,24 @@ class BrAutonomyNode : public rclcpp::Node{
 		std::string sCloudTopic = "/cloud";
 		declare_parameter("loc_reset.cloud_topic", sCloudTopic);
 		get_parameter("loc_reset.cloud_topic", sCloudTopic);
+
+		// Correction of the Cartographer pose on L1 with the Central Pillar, off by default
+		bool bLocFix = false;
+		declare_parameter("loc_fix.enabled", bLocFix);
+		get_parameter("loc_fix.enabled", bLocFix);
+		std::string sFixCloud = "/cloud", sFixImu = "/imu";
+		declare_parameter("loc_fix.cloud_topic", sFixCloud);
+		get_parameter("loc_fix.cloud_topic", sFixCloud);
+		declare_parameter("loc_fix.imu_topic", sFixImu);
+		get_parameter("loc_fix.imu_topic", sFixImu);
+		declare_parameter("loc_fix.map_child", sCmap);
+		get_parameter("loc_fix.map_child", sCmap);
+		declare_parameter("loc_fix.max_turn", f64FixMaxTurn);
+		get_parameter("loc_fix.max_turn", f64FixMaxTurn);
+		double f64Gain = 0.3;
+		declare_parameter("loc_fix.gain", f64Gain);
+		get_parameter("loc_fix.gain", f64Gain);
+		poseFix = PoseFix(f64Gain);
 
 		// Core and backend
 		try{
@@ -265,6 +316,26 @@ class BrAutonomyNode : public rclcpp::Node{
 				rr.xy_m, rr.z_m, rr.yaw_rad, rr.min_points, sCloudTopic.c_str()
 			);
 		}
+		rpLoc = rp.loc;
+		if(bLocFix && rpLoc.origin.size() > 3){
+			PillarParams pp;
+			for(const auto& o : ctx->spec.obstacles()){
+				if(o.id != "central_pillar") continue;
+				pp.x = o.shape.c.x;
+				pp.y = o.shape.c.y;
+				pp.r = o.shape.r;
+			}
+			pillar = PillarPose(pp);
+			tfFix = std::make_unique<tf2_ros::StaticTransformBroadcaster>(this);
+			br_sendFix();
+			subFixCloud = create_subscription<sensor_msgs::msg::PointCloud2>(
+				sFixCloud, rclcpp::SensorDataQoS(), [this](sensor_msgs::msg::PointCloud2::ConstSharedPtr m) { msgCloud = m; });
+			subImu = create_subscription<sensor_msgs::msg::Imu>(
+				sFixImu, rclcpp::SensorDataQoS(), [this](sensor_msgs::msg::Imu::ConstSharedPtr m) {
+					gyroYaw.add(rclcpp::Time(m->header.stamp).seconds(), m->angular_velocity.z, bStanding);
+				});
+			RCLCPP_INFO(this->get_logger(), "loc_fix on: %s -> %s, pillar at (%.2f, %.2f)", sFrame.c_str(), sCmap.c_str(), pp.x, pp.y);
+		}
 		grids = std::make_unique<TierGridManager>(*this, sFrame);
 		backend->setGridManager(grids.get());
 		detector = std::make_unique<TierDetector>(f64BaseLinkHeight);
@@ -279,6 +350,9 @@ class BrAutonomyNode : public rclcpp::Node{
 			create_publisher<br_interfaces::msg::WorldState>("world", qosWorld);
 		pubPlanned =
 			create_publisher<nav_msgs::msg::Path>("planned_path", rclcpp::QoS(1).reliable());
+		pubCamera =
+			create_publisher<std_msgs::msg::Bool>("/br/vision/enable", qosWorld);
+		pubCamera->publish(std_msgs::msg::Bool()); // off until there is a tower to read
 
 		// Sub, sky colours from br_vision
 		skyVote = SkyTopVote(i32SkyVotes, static_cast<float>(f64SkyMinConf));
@@ -420,9 +494,23 @@ class BrAutonomyNode : public rclcpp::Node{
 		}
 
 		if(refReset) br_refReset(f64Now);
+		if(tfFix) br_locFix(f64Now);
+
+		br_cameraGate(f64Now);
 
 		if(ctx->world.version != u32LastVersion || f64Now - f64LastWorldPub >= f64WorldPeriod)
 			br_publishWorld(f64Now);
+	}
+
+	// Tell br_vision when it is worth to look
+	void br_cameraGate(double f64Now){
+		const bool bWas = cameraGate.on();
+		const bool bOn = cameraGate.update(ctx->world, ctx->have_task ? &ctx->current_action : nullptr, backend->frozen(), f64Now);
+		if(bOn == bWas) return;
+		std_msgs::msg::Bool msg;
+		msg.data = bOn;
+		pubCamera->publish(msg);
+		RCLCPP_INFO(this->get_logger(), "Camera %s", bOn ? ("on at " + cameraGate.spot()).c_str() : "off");
 	}
 
 	// Reset of the localization at a reference point: the BT has driven there (motion done,
@@ -458,6 +546,65 @@ class BrAutonomyNode : public rclcpp::Node{
 			if(refReset->params().yaw_rad <= 0.0) at.yaw = in.est.yaw; // keep the yaw, the xy z are the known part
 			backend->reinitLocalization(at, in.expected_z);
 		}
+	}
+
+	// map -> cmap: the start of the map (localization.origin) and the correction
+	void br_sendFix(){
+		const br::Pose2 p = poseFix.apply({rpLoc.origin[0], rpLoc.origin[1], rpLoc.origin[3]});
+		geometry_msgs::msg::TransformStamped tf;
+		tf.header.stamp = this->now();
+		tf.header.frame_id = sFrame;
+		tf.child_frame_id = sCmap;
+		tf.transform.translation.x = p.x;
+		tf.transform.translation.y = p.y;
+		tf.transform.translation.z = rpLoc.origin[2];
+		tf.transform.rotation.z = std::sin(p.yaw / 2.0);
+		tf.transform.rotation.w = std::cos(p.yaw / 2.0);
+		tfFix->sendTransform(tf);
+	}
+
+	// Cartographer turns slowly around the pillar on L1, even while the robot stands.
+	// Every scan: pose from the pillar and the gyro, the difference goes into map -> cmap
+	void br_locFix(double f64Now){
+		bStanding = backend->motionStatus() != br_bt::OpStatus::Running;
+		if(backend->reinitSeq() != u64Reinit){ // a zone or a reset: Cartographer starts there new
+			u64Reinit = backend->reinitSeq();
+			gyroYaw.set(backend->reinitPose().yaw);
+			poseFix.clear();
+			br_sendFix();
+		}
+		if(!msgCloud) return;
+		const double f64Stamp = rclcpp::Time(msgCloud->header.stamp).seconds();
+		// Only on L1 and L2: on the ground Cartographer is good, on the ramp the lidar is tilted
+		br::Pose2 est, mount;
+		if(ctx->world.br.tier == br::Tier::Ground || f64Now - f64Stamp > 0.5 || !gyroYaw.ok(f64Now) || gyroYaw.rate() > f64FixMaxTurn){
+			msgCloud.reset();
+			return;
+		}
+		// The pose of the scan time comes a bit later, then the next tick does it
+		if(!backend->poseAt(msgCloud->header.stamp, est) || !backend->sensorMount(msgCloud->header.frame_id, mount)) return;
+		vPts.clear();
+		sensor_msgs::PointCloud2ConstIterator<float> it(*msgCloud, "x");
+		for(; it != it.end(); ++it){
+			if(!std::isfinite(it[0]) || !std::isfinite(it[1])) continue;
+			vPts.push_back({mount.x + std::cos(mount.yaw) * it[0] - std::sin(mount.yaw) * it[1],
+							mount.y + std::sin(mount.yaw) * it[0] + std::cos(mount.yaw) * it[1]});
+		}
+		msgCloud.reset();
+		const auto at = pillar.pose(vPts, est, gyroYaw.yawAt(f64Stamp));
+		if(!at) return;
+		if(!poseFix.add(est, *at)){
+			RCLCPP_WARN_THROTTLE(
+				this->get_logger(), *get_clock(), 2000, "LOC_FIX: pillar pose (%.2f, %.2f, %.2f) is too far from (%.2f, %.2f, %.2f), not used",
+				at->x, at->y, at->yaw, est.x, est.y, est.yaw
+			);
+			return;
+		}
+		br_sendFix();
+		RCLCPP_INFO_THROTTLE(
+			this->get_logger(), *get_clock(), 10000, "LOC_FIX: Cartographer is off by %.2f m %.1f deg here, gyro bias %.4f rad/s",
+			poseFix.offset(est), poseFix.yaw() * 180.0 / M_PI, gyroYaw.bias()
+		);
 	}
 
 	void br_slowTick(){
@@ -517,6 +664,7 @@ class BrAutonomyNode : public rclcpp::Node{
 			br::Spot* sp = br::findSpot(ctx->world, t.spot_id);
 			if(!sp) continue;
 			const br::TopColour c = skyVote.add(t.spot_id, t.colour, t.confidence);
+			if(c != br::TopColour::Unknown) cameraGate.seen(t.spot_id, backend->now());
 			if(br::setTopColour(*sp, c)){
 				RCLCPP_INFO(
 					this->get_logger(),
@@ -664,15 +812,31 @@ class BrAutonomyNode : public rclcpp::Node{
 	double f64RefRadius = 0.8, f64CloudT = -1e9;
 	int nCloudPoints = 0;
 	rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr subCloud;
+	// Correction with the pillar
+	bool bStanding = false;
+	double f64FixMaxTurn = 0.5;
+	uint64_t u64Reinit = 0;
+	std::string sCmap = "cmap";
+	LocalizationParams rpLoc;
+	GyroYaw gyroYaw;
+	PillarPose pillar;
+	PoseFix poseFix;
+	std::vector<PointXY> vPts;
+	sensor_msgs::msg::PointCloud2::ConstSharedPtr msgCloud;
+	std::unique_ptr<tf2_ros::StaticTransformBroadcaster> tfFix;
+	rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr subFixCloud;
+	rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr subImu;
 	BT::BehaviorTreeFactory factory;
 	BT::Tree tree;
 
 	// Pub
 	rclcpp::Publisher<br_interfaces::msg::WorldState>::SharedPtr pubWorld;
 	rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr pubPlanned;
+	rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr pubCamera;
 	// Sub
 	rclcpp::Subscription<br_interfaces::msg::SkyTopArray>::SharedPtr subSkyTops;
 	SkyTopVote skyVote;
+	CameraGate cameraGate;
 	// Services
 	rclcpp::Service<br_interfaces::srv::PlanPath>::SharedPtr srvPlan;
 	rclcpp::Service<br_interfaces::srv::SetWorldFact>::SharedPtr srvFact;

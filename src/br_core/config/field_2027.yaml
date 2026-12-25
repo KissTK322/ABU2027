@@ -31,6 +31,9 @@ field_spec:
     own_L1:      {tier: L1, type: rect, min: [0.0, -2.97], max: [2.97, 2.97], src: G, verified: false}   # own-half legality rule: not in the findings table
     transfer:    {tier: L1, type: rect, min: [3.0, -1.8], max: [4.0, -0.8], src: R/appendix, verified: true}
     transfer_gate: {tier: L1, type: rect, min: [2.97, -1.8], max: [3.0, -0.8], src: R/appendix, verified: true}   # 1000 mm barrier opening
+    # The robot does not turn in here, the opening is narrow. Not a floor area
+    # At x 2.65 it can turn free of the rail end
+    gate_no_turn: {tier: L1, type: rect, min: [2.65, -1.8], max: [4.0, -0.8], no_turn: true, src: D, verified: false}
     L1_shared_S: {tier: L1, type: rect, min: [-0.5, -2.97], max: [0.5, -2.22], shared: true, src: R/appendix, verified: true}
     L1_shared_N: {tier: L1, type: rect, min: [-0.5, 2.22], max: [0.5, 2.97], shared: true, src: R/appendix, verified: true}
     L2_all:      {tier: L2, type: rect, min: [-1.5, -1.5], max: [1.5, 1.5], shared: true, src: R/appendix, verified: true}
@@ -41,6 +44,11 @@ field_spec:
     - {id: mustika_pillar, tier: ground, type: circle, c: [0.0, 4.25], r: 0.135, h: 0.5, src: R/appendix, verified: true}
     - {id: L2_block, tier: L1, type: rect, min: [-1.5, -1.5], max: [1.5, 1.5], h: 0.3, src: R/appendix, verified: true,
        note: "L2 side wall seen from L1"}
+    # End of the ramp rail at the Transfer Area opening, real size about 0.04 m
+    # r is bigger on purpose (design): the path goes straight out and turns after it
+    # Before, the path was only 0.03 m from the rail end
+    # No post in the south: with it a robot of 0.80 m does not fit (test_footprint)
+    - {id: gate_post_N, tier: L1, type: circle, c: [2.97, -0.8], r: 0.13, h: 0.05, src: D, verified: false}
     - {id: divider_L1_S, tier: L1, type: segment, a: [0.0, -2.22], b: [0.0, -1.5], w: 0.03, h: 0.05, src: R/appendix, verified: true}
     - {id: divider_L1_N, tier: L1, type: segment, a: [0.0, 1.5], b: [0.0, 2.22], w: 0.03, h: 0.05, src: R/appendix, verified: true}
     - {id: L1_block, tier: ground, type: rect, min: [-3.0, -3.0], max: [3.0, 3.0], h: 0.6, src: R/appendix, verified: true,

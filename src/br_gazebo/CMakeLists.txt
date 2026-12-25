@@ -20,6 +20,7 @@ find_package(yaml-cpp REQUIRED)
 find_package(tf2 REQUIRED)
 find_package(tf2_ros REQUIRED)
 find_package(tf2_msgs REQUIRED)
+find_package(tf2_geometry_msgs REQUIRED)
 # Gazebo Classic is not on Jazzy, then the plugin is not built
 find_package(gazebo_ros QUIET)
 
@@ -33,8 +34,23 @@ ament_target_dependencies(
 	sensor_msgs
 )
 
+# cmap -> odom from the Cartographer pose
+add_executable(br_gazebo_map_odom
+	src/br_gazebo_map_odom.cpp
+)
+
+ament_target_dependencies(
+	br_gazebo_map_odom
+	rclcpp
+	geometry_msgs
+	tf2
+	tf2_ros
+	tf2_msgs
+	tf2_geometry_msgs
+)
+
 install(
-	TARGETS br_gazebo_cloud
+	TARGETS br_gazebo_cloud br_gazebo_map_odom
 	DESTINATION lib/${PROJECT_NAME}
 )
 
@@ -47,7 +63,7 @@ if(gazebo_ros_FOUND)
 	add_library(br_gazebo_blocks SHARED
 		src/br_gazebo_blocks.cpp
 	)
-	ament_target_dependencies(br_gazebo_blocks SYSTEM gazebo_dev rclcpp ament_index_cpp br_interfaces br_core)
+	ament_target_dependencies(br_gazebo_blocks SYSTEM gazebo_dev rclcpp geometry_msgs ament_index_cpp br_interfaces br_core)
 	install(TARGETS br_gazebo_terrain br_gazebo_blocks DESTINATION lib)
 endif()
 
@@ -122,6 +138,11 @@ install(
 install(
 	DIRECTORY ${BR_GZ_DIR}/models/abu2027/meshes
 	DESTINATION share/${PROJECT_NAME}/models/br_field
+)
+# The opponent is the same robot
+install(
+	FILES ${BR_GZ_DIR}/meshes/br_body.obj ${BR_GZ_DIR}/meshes/br_body.mtl
+	DESTINATION share/${PROJECT_NAME}/models/br_opponent_red/meshes
 )
 install(
 	DIRECTORY worlds models urdf config launch rviz

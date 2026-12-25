@@ -10,7 +10,11 @@
 	<arg name="lidar_type" default="gpu_ray"/>
 	<arg name="cloud_min_range" default="0.9"/>
 	<arg name="cloud_floor_keep" default="100"/>
+	<!-- Cuts the hall ceiling and truss, height over base_link. The field is lower -->
+	<arg name="cloud_max_z" default="4.5"/>
 	<arg name="imu" default="true"/>
+	<!-- Constant error of the turn rate in rad/s, 0.1 deg/s = 0.00175 -->
+	<arg name="gyro_bias_z" default="0.0"/>
 	<!-- The camera (and gpu_ray) needs a display, also without the Gazebo window -->
 	<arg name="camera" default="true"/>
 	<!-- Mounts of lidar, imu and camera -->
@@ -102,6 +106,8 @@
 	<!-- /imu from the true motion (/odom_fast) like br_gz, the Gazebo sensor is /imu_gz: it
 		does not see the ramp and has peaks when planar_move changes the speed -->
 	<node pkg="br_gazebo" exec="br_gz_imu" name="br_gz_imu" output="screen" if="$(var imu)">
+		<param name="tau_gyro_s" value="0.005"/>
+		<param name="gyro_bias_z" value="$(var gyro_bias_z)"/>
 		<param name="use_sim_time" value="true"/>
 	</node>
 
@@ -137,6 +143,7 @@
 	<node pkg="br_gazebo" exec="br_gz_cloud_filter" name="br_gz_cloud_filter" output="screen" if="$(eval '&quot;$(var lidar_mode)&quot; == &quot;3d&quot;')">
 		<param name="min_range" value="$(var cloud_min_range)"/>
 		<param name="floor_keep" value="$(var cloud_floor_keep)"/>
+		<param name="max_z" value="$(var cloud_max_z)"/>
 		<param name="use_sim_time" value="true"/>
 	</node>
 

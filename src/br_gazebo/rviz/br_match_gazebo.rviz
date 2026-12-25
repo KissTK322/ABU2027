@@ -1,0 +1,134 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Cell Size: 1
+      Plane Cell Count: 12
+      Color: 160; 160; 164
+      Alpha: 0.5
+    - Class: rviz_default_plugins/RobotModel
+      Name: Field
+      Enabled: true
+      Description Topic:
+        Depth: 5
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+        Value: /field/robot_description
+      Alpha: 1
+      Visual Enabled: true
+      Collision Enabled: false
+      TF Prefix: ""
+      Update Interval: 0
+    - Class: rviz_default_plugins/RobotModel
+      Name: BR
+      Enabled: true
+      Description Topic:
+        Depth: 5
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+        Value: /robot_description
+      Alpha: 1
+      Visual Enabled: true
+      Collision Enabled: false
+      TF Prefix: ""
+      Update Interval: 0
+    - Class: rviz_default_plugins/Image
+      Name: Camera
+      Enabled: true
+      Topic:
+        Depth: 2
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+        Value: /br/vision/debug_image
+      Normalize Range: true
+    - Class: rviz_default_plugins/Path
+      Name: Path
+      Enabled: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+        Value: /br/path
+      Color: 255; 220; 0
+      Line Style: Billboards
+      Line Width: 0.07
+      Offset:
+        X: 0
+        Y: 0
+        Z: 1.6
+    - Class: rviz_default_plugins/Path
+      Name: Planner points
+      Enabled: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+        Value: /br/planned_path
+      Color: 0; 255; 80
+      Line Style: Billboards
+      Line Width: 0.03
+      Offset:
+        X: 0
+        Y: 0
+        Z: 1.7
+    - Class: rviz_default_plugins/Marker
+      Name: Target point
+      Enabled: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+        Value: /br/carrot
+    - Class: rviz_default_plugins/Marker
+      Name: Speed
+      Enabled: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+        Value: /br/vel_vector
+    - Class: rviz_default_plugins/Marker
+      Name: Camera view
+      Enabled: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+        Value: /br/vision/camera_fov
+  Global Options:
+    Background Color: 48; 48; 48
+    Fixed Frame: map
+    Frame Rate: 20
+  Name: root
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/SetInitialPose
+      Topic:
+        Value: /initialpose
+    - Class: rviz_default_plugins/SetGoal
+      Topic:
+        Value: /goal_pose
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Name: Current View
+      Angle: 0
+      Scale: 58
+      X: 0
+      Y: 0
+    Saved: ~
+Window Geometry:
+  Camera:
+    collapsed: false
+  Displays:
+    collapsed: false
+  Hide Left Dock: false
+  QMainWindow State: 000000ff00000000fd00000001000000000000032000000384fc0200000002fb0000000c00430061006d0065007200610100000000000002540000001700fffffffb000000100044006900730070006c006100790073010000025a0000012a0000001700ffffff0000037e0000038400000004000000040000000800000008fc00000000
+  Height: 900
+  Width: 1700

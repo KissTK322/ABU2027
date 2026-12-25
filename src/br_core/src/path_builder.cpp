@@ -52,6 +52,28 @@ double holdYaw(std::vector<Pose2>& poses, size_t lo, size_t hi, double entry_yaw
 	return yaw;
 }
 
+void keepYawInArea(std::vector<Pose2>& poses, const Shape& area){
+	if(poses.size() < 2) return;
+	auto inside = [&](double x, double y) { return pointInShape({x, y}, area); };
+	const bool leaves = inside(poses.front().x, poses.front().y);
+	if(leaves && inside(poses.back().x, poses.back().y)) return; // a short move inside, as before
+	// First segment that crosses the edge
+	for(size_t k = 0; k + 1 < poses.size(); ++k){
+		const Pose2 a = poses[k], b = poses[k + 1];
+		const int n = std::max(1, static_cast<int>(std::ceil(std::hypot(b.x - a.x, b.y - a.y) / 0.02)));
+		for(int s = 1; s <= n; ++s){
+			const double u = static_cast<double>(s) / n;
+			const Pose2 q{a.x + u * (b.x - a.x), a.y + u * (b.y - a.y), leaves ? poses.front().yaw : poses.back().yaw};
+			if(inside(q.x, q.y) == leaves) continue;
+			if(leaves)
+				for(size_t i = 1; i <= k; ++i) poses[i].yaw = q.yaw;
+			if(s < n) poses.insert(poses.begin() + static_cast<long>(k) + 1, q);
+			else poses[k + 1].yaw = q.yaw;
+			return;
+		}
+	}
+}
+
 namespace {
 // True if the straight segment between two cell centres only touches free cells
 // (sampled).
@@ -66,6 +88,29 @@ bool lineClear(const Grid& g, Vec2 a, Vec2 b){
 	return true;
 }
 } // namespace
+
+void lineUpBeforeArea(std::vector<Pose2>& poses, const Shape& area, const Grid& g, double run){
+	auto inside = [&](const Pose2& p) { return pointInShape({p.x, p.y}, area); };
+	if(poses.size() < 3 || inside(poses.front())) return;
+	size_t in = 1;
+	while(in < poses.size() && !inside(poses[in])) ++in;
+	if(in + 1 >= poses.size()) return;
+	const Pose2 &e = poses[in], &n = poses[in + 1];
+	const double len = std::hypot(n.x - e.x, n.y - e.y);
+	if(len < 1e-6) return;
+	const double ux = (n.x - e.x) / len, uy = (n.y - e.y) / len;
+	const Pose2 a{e.x - run * ux, e.y - run * uy, e.yaw};
+	if(!lineClear(g, {a.x, a.y}, {e.x, e.y})) return;
+	// Last pose that stays: not too close to the area, with a free way to `a`
+	auto stays = [&](const Pose2& p) {
+					 return std::hypot(p.x - e.x, p.y - e.y) >= run && lineClear(g, {p.x, p.y}, {a.x, a.y});
+				 };
+	size_t from = in - 1;
+	while(from > 0 && !stays(poses[from])) --from;
+	if(!stays(poses[from])) return;
+	poses.erase(poses.begin() + static_cast<long>(from) + 1, poses.begin() + static_cast<long>(in));
+	if(std::hypot(poses[from].x - a.x, poses[from].y - a.y) > 0.05) poses.insert(poses.begin() + static_cast<long>(from) + 1, a);
+}
 
 PathResult PathBuilder::build(const Pose2& start, const Pose2& goal) const {
 	PathResult r;

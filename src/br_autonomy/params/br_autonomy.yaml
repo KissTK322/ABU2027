@@ -23,6 +23,10 @@
     latched_inputs: true           # start/freeze are subscribed transient_local; the publishers must match
     sky_top_votes: 5               # camera frames in the sky colour vote, never from one frame
     sky_top_min_conf: 0.6          # a camera answer below this counts as unknown
+    camera_near_m: 1.5             # camera on only when a complete tower (or the one we finish) is this near
+    camera_half_angle: 0.9         # rad, and in front of the robot
+    camera_hold_s: 1.0             # stays on this long after the last reason
+    camera_reread_s: 5.0           # colour read: look at this tower again after this time (the opponent can turn it)
     nav_timeout_factor: 3.0
     nav_timeout_extra_s: 5.0
     nav_replans: 1
@@ -36,6 +40,8 @@
       starting_timeout_s: 1.0      # resend once, then fail (docs/design.md D6.3)
       stuck_factor: 2.0            # stuck if no `done` after stuck_factor * est + stuck_extra_s
       stuck_extra_s: 3.0
+      stall_s: 2.5                 # stuck if the pose stands this long on a path, 0 = off
+      backoff_m: 0.25              # then go back this far first (not near the goal)
     localization:
       # none: no localization service (fake hardware or an external node), reinit succeeds at once
       # cartographer: finish_trajectory then start_trajectory with the zone pose (docs/design.md D5.3)
@@ -49,10 +55,13 @@
       start_service: /start_trajectory
       finish_service: /finish_trajectory
       timeout_s: 5.0
+      start_wait_s: 0.3            # between finish and start, a late scan would stop cartographer
+      min_run_s: 3.0               # a trajectory runs this long before it is finished
     loc_reset:
       # Reset of the localization at a reference point (end of the ramp, Transfer Area): when the BT has driven there,
       # the robot stands, the lidar sees enough points and the localization is suspect or the estimate is off the
       # expected pose, the trajectory is finished and started again at the expected pose. Every check and reset is logged.
+      # It can only see an error in z: the tracker has just brought the estimated x y to the expected pose, see loc_fix
       # Off here (real robot, not tested there), br_drive_gz switches it on in the sim (arg loc_reset)
       enabled: false
       pois: [transfer]             # reference points (POI ids); the tier state must be the tier of the point
@@ -68,3 +77,15 @@
       arrive_wait_s: 8.0           # no good evidence this long after the arrival: skip the check
       cooldown_s: 20.0
       cloud_topic: /cloud
+    loc_fix:
+      # Correction of the Cartographer pose on L1: x y from the Central Pillar (lidar), yaw from the gyro and the start pose.
+      # The node then sends the TF map -> map_child (localization.origin + correction), nobody else may send it, and
+      # Cartographer must use map_child as its map_frame.
+      # The lidar and the IMU must be upright, and the robot must stand straight in the zone (1 deg = 0.06 m on L1).
+      # Off here (real robot, not tested there), br_drive_gazebo switches it on in the sim (arg loc_fix)
+      enabled: false
+      map_child: cmap
+      cloud_topic: /cloud
+      imu_topic: /imu
+      gain: 0.3                    # part of the difference taken per scan (5 Hz)
+      max_turn: 0.5                # rad/s, scans of a faster turn are not used

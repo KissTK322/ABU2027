@@ -59,10 +59,21 @@ struct TransferResult{
 	std::vector<TransferBlock> blocks;
 };
 
+// Box around one red or blue area of the image, only for the debug image
+struct ColourBox{
+	Colour colour = Colour::Unknown;
+	cv::Rect box;
+	float fill = 0.0f; // coloured pixels / box pixels
+};
+
 struct CheckerParams{
 	double min_top_clearance = 0.02; // camera must be this much above the top face
 	double edge_margin = 1.0;        // pixels
 	int min_blob_px = 40;
+	int min_box_px = 400;            // smaller colour areas get no box
+	double search_m = 0.0;           // look for the block this far around the map position, 0 = off
+	double search_z = 0.08;          // the same for the height
+	bool half_sides = true;          // sides: upper half like the top, lower half the other colour
 };
 
 class SkyTopChecker{
@@ -84,7 +95,17 @@ class SkyTopChecker{
 
 	TransferResult checkTransfer(const cv::Mat& bgr, const Pose3& mapFromCam, const TransferBox& box);
 
+	// All red and blue areas of the image, also a painted floor
+	std::vector<ColourBox> findBoxes(const cv::Mat& bgr);
+
 	private:
+
+	// Moves the tower a little until the picture fits, the robot pose is never exact
+	bool findTop(const cv::Mat& bgr, const Pose3& mapFromCam, const TowerTop& top, SkyTopResult& res);
+	// How good the picture fits to a block at this place, 0..1
+	double fitTop(const cv::Mat& lab, const cv::Rect& rect, const Pose3& mapFromCam, const TowerTop& top, int c) const;
+	// Label at a map point, -1 outside of the picture
+	int labelAt(const cv::Mat& lab, const cv::Rect& rect, const Pose3& mapFromCam, const Vec3& p) const;
 
 	CameraModel cam_;
 	ColourDetector colour_;

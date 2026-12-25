@@ -62,21 +62,32 @@ class RosBackend : public br_bt::IRobotBackend{
 	br_bt::StartInfo startInfo() override { return start_; }
 	bool frozen() override { return frozen_; }
 	br_bt::TransferObs transferObs() override;
-	void reinitLocalization(const br::Pose2& p, double z) override { loc_.reinit(p, z); }
+	void reinitLocalization(const br::Pose2& p, double z) override {
+		loc_.reinit(p, z);
+		reinit_pose_ = p;
+		++reinit_seq_;
+	}
 	br_bt::OpStatus reinitStatus() override { return loc_.status(); }
 	void onTierActivated(br::Tier t, const br::Grid& g) override;
 
 	/* DIAGNOSTICS */
 	const NavHandshake& nav() const { return nav_; }
+	// Mount of an upright sensor on the base, false if there is no TF
+	bool sensorMount(const std::string& sFrame, br::Pose2& out){ return lookup(p_.base_frame, sFrame, tf2::TimePointZero, out); }
+	// Pose of the robot at this time, false if it is not there (yet)
+	bool poseAt(const rclcpp::Time& t, br::Pose2& out){ return lookup(p_.map_frame, p_.base_frame, tf2::timeFromSec(t.seconds()), out); }
 	bool tfValid() const { return tf_have_; }
 	bool mechServerReady() const { return mech_cli_->action_server_is_ready(); }
 	// Last Path handed to the tracker, for the planned_path viz topic
 	const nav_msgs::msg::Path& lastPath() const { return msgLastPath; }
 	uint64_t pathSeq() const { return path_seq_; }
+	const br::Pose2& reinitPose() const { return reinit_pose_; }
+	uint64_t reinitSeq() const { return reinit_seq_; }
 
 	private:
 	void br_publishPath(const std::vector<br::Pose2>& wps);
 	void br_publishStop();
+	bool lookup(const std::string& sTo, const std::string& sFrom, const tf2::TimePoint& t, br::Pose2& out);
 	void br_irobStatCallback(irob_msgs::msg::IrobCmdMsg::ConstSharedPtr m);
 	void br_startCallback(br_interfaces::msg::StartCmd::ConstSharedPtr m);
 	void br_freezeCallback(std_msgs::msg::Bool::ConstSharedPtr m);
@@ -102,6 +113,8 @@ class RosBackend : public br_bt::IRobotBackend{
 	br::Pose2 pose_{};
 	double z_ = 0;
 	bool tf_have_ = false, tf_ok_ = false;
+	br::Pose2 reinit_pose_{};
+	uint64_t reinit_seq_ = 0;
 
 	NavHandshake nav_;
 	LocalizationClient loc_;

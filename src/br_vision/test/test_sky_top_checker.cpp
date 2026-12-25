@@ -126,6 +126,102 @@ TEST(SkyTopChecker, HalfHiddenTopIsUnknownOrCorrect){
 	EXPECT_GT(n, 0);
 }
 
+// A Sky block is half red and half blue
+static void drawSkyTower(cv::Mat& img, const CameraModel& cam, const Pose3& pose, bool bRedTop, const cv::Scalar& earth){
+	synth::drawBox(img, cam, pose, 2.0, -1.0, 0.0, 0.7, 0.35, earth);
+	synth::drawBox(img, cam, pose, 2.0, -1.0, 0.7, 0.8, 0.2, bRedTop ? synth::kBlue() : synth::kRed());
+	synth::drawBox(img, cam, pose, 2.0, -1.0, 0.8, kTopZ, 0.2, bRedTop ? synth::kRed() : synth::kBlue());
+}
+
+// The robot is somewhere else than it thinks, with storage blocks behind the tower
+TEST(SkyTopChecker, SearchFindsTheBlockWithAWrongPose){
+	const CameraModel cam = makeCam();
+	CheckerParams p;
+	p.search_m = 0.25;
+	SkyTopChecker with(cam, ColourParams(), p), without(cam, ColourParams());
+	int n = 0, ok = 0, wrong = 0, okOld = 0, wrongOld = 0;
+	double ms = 0.0, msMax = 0.0;
+	uint64_t seed = 1;
+	for(double d : {0.9, 1.2, 1.6}){
+		for(double az : {180.0, 200.0, 225.0}){
+			for(int k = 0; k < 9; k++){
+				for(int c = 0; c < 4; c++){
+					const double a = az * M_PI / 180.0;
+					const Vec3 eye{2.0 + d * std::cos(a), -1.0 + d * std::sin(a), 1.15};
+					const Pose3 truth = synth::lookAt(eye, Vec3{2.0, -1.0, 0.8});
+					Pose3 est = truth;
+					if(k > 0){
+						est.t.x += 0.15 * std::cos(k * M_PI / 4.0);
+						est.t.y += 0.15 * std::sin(k * M_PI / 4.0);
+						est.t.z += k % 2 ? 0.04 : -0.02;
+					}
+					cv::Mat img = synth::makeBackground(640, 360);
+					const cv::Scalar earth = c < 2 ? synth::kBlue() : synth::kRed();
+					for(double y : {-0.4, 0.0, 0.4}) synth::drawBox(img, cam, truth, 3.4, -1.0 + y, 0.0, 0.7, 0.35, earth);
+					drawSkyTower(img, cam, truth, c % 2 == 0, earth);
+					synth::blur(img, 1.0);
+					synth::addNoise(img, 5.0, seed++);
+					const Colour want = c % 2 == 0 ? Colour::Red : Colour::Blue;
+					std::vector<SkyTopResult> res;
+					const auto t0 = std::chrono::steady_clock::now();
+					with.check(img, est, {topAt("a", 2.0, -1.0)}, res);
+					const double t = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+					ms += t;
+					msMax = std::max(msMax, t);
+					n++;
+					if(!res.empty() && res[0].confidence >= 0.6f){
+						if(res[0].colour == want) ok++;
+						else if(res[0].colour != Colour::Unknown) wrong++;
+					}
+					without.check(img, est, {topAt("a", 2.0, -1.0)}, res);
+					if(!res.empty() && res[0].confidence >= 0.6f){
+						if(res[0].colour == want) okOld++;
+						else if(res[0].colour != Colour::Unknown) wrongOld++;
+					}
+				}
+			}
+		}
+	}
+	std::printf("[ info ] %d scenes: search %d right %d wrong, map position only %d right %d wrong, %.2f ms mean %.2f ms max\n",
+		n, ok, wrong, okOld, wrongOld, ms / n, msMax);
+	EXPECT_EQ(wrong, 0);
+	EXPECT_GE(ok, static_cast<int>(0.9 * n));
+}
+
+// The Sky block is gone: no colour from the blocks around it
+TEST(SkyTopChecker, SearchSaysUnknownWithoutASkyBlock){
+	const CameraModel cam = makeCam();
+	CheckerParams p;
+	p.search_m = 0.25;
+	SkyTopChecker checker(cam, ColourParams(), p);
+	for(const cv::Scalar& col : {synth::kRed(), synth::kBlue()}){
+		const Pose3 pose = synth::lookAt(Vec3{0.9, -1.0, 1.15}, Vec3{2.0, -1.0, 0.8});
+		cv::Mat img = synth::makeBackground(640, 360);
+		for(double y : {-0.4, 0.0, 0.4}) synth::drawBox(img, cam, pose, 3.4, -1.0 + y, 0.0, 0.7, 0.35, col);
+		synth::drawBox(img, cam, pose, 2.0, -1.0, 0.0, 0.7, 0.35, col);
+		std::vector<SkyTopResult> res;
+		checker.check(img, pose, {topAt("a", 2.0, -1.0)}, res);
+		for(const auto& r : res) EXPECT_EQ(r.colour, Colour::Unknown);
+	}
+}
+
+TEST(SkyTopChecker, BoxAroundEveryColourArea){
+	SkyTopChecker checker(makeCam(), ColourParams());
+	cv::Mat img = synth::makeBackground(640, 360);
+	EXPECT_TRUE(checker.findBoxes(img).empty());
+	const cv::Rect red(100, 80, 60, 50), blue(400, 200, 80, 70);
+	img(red).setTo(synth::kRed());
+	img(blue).setTo(synth::kBlue());
+	img(cv::Rect(20, 20, 8, 8)).setTo(synth::kRed()); // too small
+	const auto boxes = checker.findBoxes(img);
+	ASSERT_EQ(boxes.size(), 2u);
+	EXPECT_EQ(boxes[0].colour, Colour::Red);
+	EXPECT_EQ(boxes[0].box, red);
+	EXPECT_EQ(boxes[1].colour, Colour::Blue);
+	EXPECT_EQ(boxes[1].box, blue);
+	EXPECT_GT(boxes[1].fill, 0.99f);
+}
+
 TEST(SkyTopChecker, TopBelowTheCameraIsNotSeen){
 	const CameraModel cam = makeCam();
 	SkyTopChecker checker(cam, ColourParams());

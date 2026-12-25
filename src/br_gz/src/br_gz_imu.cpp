@@ -35,6 +35,15 @@ class br_rbc_gz_imu : public rclcpp::Node{
 		declare_parameter("tau_s", 0.08);
 		get_parameter("tau_s", f64Tau);
 
+		// Time constant for the turn rate only (default the same). 0.08 s makes the
+		// yaw of Cartographer 5 deg late in a turn, a real gyro is much faster
+		declare_parameter("tau_gyro_s", f64Tau);
+		get_parameter("tau_gyro_s", f64TauGyro);
+
+		// Constant error of the turn rate, a real gyro has one (default none)
+		declare_parameter("gyro_bias_z", 0.0);
+		get_parameter("gyro_bias_z", f64BiasZ);
+
 		declare_parameter("gravity", 9.80665);
 		get_parameter("gravity", f64Gravity);
 
@@ -60,7 +69,9 @@ class br_rbc_gz_imu : public rclcpp::Node{
 
 	std::string sFrame;
 	double f64Tau = 0.08;
+	double f64TauGyro = 0.08;
 	double f64Gravity = 9.80665;
+	double f64BiasZ = 0.0;
 	rclcpp::Publisher<sensor_msgs::msg::Imu>::SharedPtr pub;
 	rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr sub;
 
@@ -115,7 +126,7 @@ class br_rbc_gz_imu : public rclcpp::Node{
 		if(ang > M_PI)
 			ang -= 2.0 * M_PI;
 		const Eigen::Vector3d wRaw = dq.axis() * ang / dt;
-		w += k * (wRaw - w);
+		w += dt / (f64TauGyro + dt) * (wRaw - w);
 
 		// Specific force in the body frame, what an accelerometer reads
 		const Eigen::Vector3d f = qN.conjugate() * (a + Eigen::Vector3d(0.0, 0.0, f64Gravity));
@@ -134,7 +145,7 @@ class br_rbc_gz_imu : public rclcpp::Node{
 				out.orientation_covariance[0] = -1.0;
 				out.angular_velocity.x = wOut.x();
 				out.angular_velocity.y = wOut.y();
-				out.angular_velocity.z = wOut.z();
+				out.angular_velocity.z = wOut.z() + f64BiasZ;
 				out.linear_acceleration.x = fOut.x();
 				out.linear_acceleration.y = fOut.y();
 				out.linear_acceleration.z = fOut.z();

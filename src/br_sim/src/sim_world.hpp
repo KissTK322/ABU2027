@@ -72,6 +72,7 @@ class SimWorld {
 	OpStatus moveStatus() const { return move_.status; }
 	void cancelMove();
 	br::Pose2 brPose() const;
+	double moveProgress() const; // part of the drive time that is over, 1 when it does not drive
 
 	void startMech(const MechRequest& r);
 	OpStatus mechStatus() const { return mech_.status; }

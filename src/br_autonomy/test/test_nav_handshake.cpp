@@ -141,3 +141,53 @@ TEST(NavHandshake, StopMotionIgnoresFollowingCancel){
 	r.hs.onStat("done", 2.0);
 	EXPECT_EQ(r.hs.status(), OpStatus::Succeeded);
 }
+
+// The robot hangs on something: fail early, the next path goes back first
+TEST(NavHandshake, StallFailsAndTheNextPathGoesBack){
+	std::vector<br::Pose2> sent;
+	int n_stop = 0;
+	NavHandshake hs(NavHandshake::Io{[&](const std::vector<br::Pose2>& w) { sent = w; }, [&]() { ++n_stop; }}, {});
+	hs.start({{0, 0, 0}, {2, 0, 0}}, 20.0, 0.0);
+	hs.onStat("starting", 0.1);
+	double t = 0.1;
+	for(; t < 1.1; t += 0.1) hs.update(t, {t * 0.5, 0, 0}); // drives to x 0.5
+	for(; t < 3.0; t += 0.1) hs.update(t, {0.5, 0, 0});
+	EXPECT_EQ(hs.status(), OpStatus::Running); // stands for 2 s, not yet
+	for(; t < 4.0; t += 0.1) hs.update(t, {0.5, 0, 0});
+	EXPECT_EQ(hs.status(), OpStatus::Failed);
+	EXPECT_EQ(hs.stalls(), 1);
+	EXPECT_EQ(n_stop, 1);
+	hs.start({{0.5, 0, 0}, {2, 0, 0}}, 3.0, t);
+	ASSERT_EQ(sent.size(), 3u);
+	EXPECT_LT(sent[1].x, 0.26);
+	EXPECT_GT(sent[1].x, 0.15);
+	EXPECT_DOUBLE_EQ(sent[2].x, 2.0);
+	// Only once
+	hs.onStat("starting", t + 0.1);
+	hs.onStat("done", t + 0.2);
+	hs.start({{2, 0, 0}, {3, 0, 0}}, 3.0, t + 0.3);
+	EXPECT_EQ(sent.size(), 2u);
+}
+
+// Turning on the spot is not standing
+TEST(NavHandshake, TurningIsNotAStall){
+	Rig r;
+	r.hs.start(r.wps, 20.0, 0.0);
+	r.hs.onStat("starting", 0.1);
+	for(double t = 0.1; t < 8.0; t += 0.1) r.hs.update(t, {0, 0, 0.2 * t});
+	EXPECT_EQ(r.hs.status(), OpStatus::Running);
+}
+
+// The tracker can stop just before the goal for ever: plan again, do not go back
+TEST(NavHandshake, StallNearTheGoalDoesNotGoBack){
+	std::vector<br::Pose2> sent;
+	NavHandshake hs(NavHandshake::Io{[&](const std::vector<br::Pose2>& w) { sent = w; }, []() {}}, {});
+	hs.start({{0, 0, 0}, {2, 0, 0}}, 20.0, 0.0);
+	hs.onStat("starting", 0.1);
+	double t = 0.1;
+	for(; t < 2.0; t += 0.1) hs.update(t, {t, 0, 0});
+	for(; t < 5.0; t += 0.1) hs.update(t, {1.9, 0, 0});
+	EXPECT_EQ(hs.status(), OpStatus::Failed);
+	hs.start({{1.9, 0, 0}, {2, 0, 0}}, 1.0, t);
+	EXPECT_EQ(sent.size(), 2u);
+}

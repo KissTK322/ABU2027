@@ -269,14 +269,14 @@ TEST(PlannerHold, MidMatchStandDownExpiresAndResumes){
 	TaskPlanner p(r.pp, r.model);
 	WorldState w = r.onL1();
 	w.t = 100;
-	// everything is done: all own spots complete, Transfer Area empty, storage empty
+	// everything is done: all spots complete, Transfer Area empty, storage empty
 	w.earth_left_storage = 0;
 	w.sky_left_shared = 0;
 	w.mustika = MustikaState::Enshrined;
-	for(const char* id : {"L1_own_S", "L1_own_N"}) pile(w, id, 3);
+	for(auto& s : w.spots) pile(w, s.id, 3);
 	addCarry(w.br, E);
 	Decision d = p.decide(w);
-	if(d.action.type != ActionType::Park) GTEST_SKIP() << "planner still finds work: " << d.why;
+	ASSERT_EQ(d.action.type, ActionType::Park) << "planner still finds work: " << br::describe(d.action) << " " << d.why;
 	w.t = 101;
 	d = p.decide(w);
 	EXPECT_EQ(d.action.type, ActionType::Wait);

@@ -2,6 +2,7 @@
 // Robot Club KMITL (RB27) BR team
 #include "br_bt/context.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
@@ -56,6 +57,7 @@ void BrContext::setTier(IRobotBackend& be, br::Tier t, const std::string& why, b
 	if(active_tier != t || world.br.tier != t)
 		log(std::string("tier ") + br::toString(active_tier) + " -> " + br::toString(t) + " (" + why + ")");
 	world.br.tier = t;
+	leg_tier = t;
 	if(!at_start && t != br::Tier::Ground) world.br.entered_L1_once = true;
 	active_tier = t;
 	syncGrids();
@@ -72,7 +74,11 @@ void BrContext::checkTierZ(IRobotBackend& be){
 		localization_suspect = false;
 		return;
 	}
-	const double dz = be.poseZ() - params.base_link_height - tierZ(world.br.tier);
+	// On a ramp every height between the two floors is right
+	const double z = be.poseZ() - params.base_link_height;
+	const double low = std::min(tierZ(world.br.tier), tierZ(leg_tier));
+	const double high = std::max(tierZ(world.br.tier), tierZ(leg_tier));
+	const double dz = z - std::clamp(z, low, high);
 	const bool was = localization_suspect;
 	localization_suspect = tier_guard.update(dz, be.now(), params.tier_suspect_margin_m, params.tier_suspect_window_s);
 	if(localization_suspect != was){

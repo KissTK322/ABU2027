@@ -15,6 +15,7 @@ used from their own repositories (see below).
 | br_autonomy | Main ROS node (BT, grid, tracker handshake, Cartographer client, Transfer Area lidar check) |
 | br_traj | Trajectory maker, same topics as E12 `irob_trajectory_maker` |
 | br_sim | Headless match simulator for strategy tests |
+| br_opponent | The other team in the Gazebo match, plays by itself without sensors |
 | br_fake_hw | Fake tracker, mechanism and start panel for tests without the robot |
 | br_web | Web app (C++ server + pages) |
 | br_vision | Camera: Sky top colour, Transfer Area blocks, ArUco (OpenCV) |

@@ -21,6 +21,7 @@ class NavigateToPoiAction : public BrStateful {
 
 	private:
 	bool plan();
+	bool planRest(const br::Pose2& from);
 	BT::NodeStatus failed(const std::string& why);
 
 	std::string poi_;
@@ -32,6 +33,8 @@ class NavigateToPoiAction : public BrStateful {
 	bool active_ = false;
 	Tier start_tier_ = Tier::Ground; // tier at the start of the planned drive leg
 	Tier end_tier_ = Tier::Ground; // tier at the end of the planned drive leg
+	br::RouteLeg leg_;       // last planned leg
+	std::string leg_poi_;
 };
 } // namespace br_bt
 

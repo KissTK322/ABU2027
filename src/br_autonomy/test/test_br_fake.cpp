@@ -512,6 +512,9 @@ TEST_F(BrFake, PosesContract){
 				bRamp = bRamp || (std::fabs(x - r.first) < 1e-6 && std::fabs(y - r.second) < 1e-6);
 			if(bRamp)
 				continue;
+			// Straight run into the opening of the Transfer Area and the end of its no turn area
+			if(x > 2.12 && x < 2.68 && onCentre(y))
+				continue;
 			EXPECT_TRUE(onCentre(x) && onCentre(y)) << "interior pose (" << x << ", " << y << ") not on a cell centre";
 		}
 	}

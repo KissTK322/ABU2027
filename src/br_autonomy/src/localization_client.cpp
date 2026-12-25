@@ -3,7 +3,10 @@
 
 #include "localization_client.hpp"
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <functional>
 
 #ifdef BR_HAVE_CARTOGRAPHER_MSGS
 #include "cartographer_ros_msgs/msg/status_code.hpp"
@@ -31,6 +34,29 @@ struct LocalizationClient::Impl{
 	rclcpp::Client<cartographer_ros_msgs::srv::FinishTrajectory>::SharedPtr finish_cli;
 	br::Pose2 want{};
 	double want_z = 0;
+	rclcpp::TimerBase::SharedPtr wait;
+	rclcpp::Time t_started{0, 0, RCL_ROS_TIME};
+
+	void after(double s, std::function<void()> f){
+		wait = node.create_wall_timer(std::chrono::duration<double>(s), [this, f]() {
+				wait->cancel();
+				f();
+			});
+	}
+
+	void doFinish(uint64_t gen){
+		auto req = std::make_shared<cartographer_ros_msgs::srv::FinishTrajectory::Request>();
+		req->trajectory_id = current_id;
+		finish_cli->async_send_request(req, [this, gen](rclcpp::Client<cartographer_ros_msgs::srv::FinishTrajectory>::SharedFuture f) {
+				if(gen != generation) return;
+				const auto r = f.get();
+				if(r->status.code != cartographer_ros_msgs::msg::StatusCode::OK)
+					RCLCPP_WARN(node.get_logger(), "finish_trajectory code %d: %s", r->status.code, r->status.message.c_str());
+				after(p.start_wait_s, [this, gen]() {
+						if(gen == generation) doStart(gen);
+					});
+			});
+	}
 
 	void doStart(uint64_t gen){
 		using Req = cartographer_ros_msgs::srv::StartTrajectory::Request;
@@ -58,6 +84,7 @@ struct LocalizationClient::Impl{
 				const auto r = f.get();
 				if(r->status.code == cartographer_ros_msgs::msg::StatusCode::OK){
 					current_id = r->trajectory_id;
+					t_started = node.now();
 					st = OpStatus::Succeeded;
 					detail = "trajectory " + std::to_string(current_id);
 				}else{
@@ -127,14 +154,9 @@ void LocalizationClient::reinit(const br::Pose2& p, double z){
 			return;
 		}
 		if(s.current_id >= 0 && s.finish_cli->service_is_ready()){
-			auto req = std::make_shared<cartographer_ros_msgs::srv::FinishTrajectory::Request>();
-			req->trajectory_id = s.current_id;
-			s.finish_cli->async_send_request(req, [&s, gen](rclcpp::Client<cartographer_ros_msgs::srv::FinishTrajectory>::SharedFuture f) {
-					if(gen != s.generation) return;
-					const auto r = f.get();
-					if(r->status.code != cartographer_ros_msgs::msg::StatusCode::OK)
-						RCLCPP_WARN(s.node.get_logger(), "finish_trajectory code %d: %s", r->status.code, r->status.message.c_str());
-					s.doStart(gen);
+			const double run = (s.node.now() - s.t_started).seconds();
+			s.after(std::max(0.0, std::min(s.p.min_run_s, s.p.min_run_s - run)), [&s, gen]() {
+					if(gen == s.generation) s.doFinish(gen);
 				});
 		}else{
 			s.doStart(gen);

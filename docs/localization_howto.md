@@ -282,6 +282,26 @@ The reset did not fire in the final pair (the estimate was 0.011 m from the expe
 score 30 (on, no reset fired) and 250 (off): a match differs by 200 points from run to run on its own (the robot stalls on L1 in some of them). The effect of the reset itself is therefore not shown; the unit tests
 and the log of the bad reset above are the evidence that it does what it should. It stays `enabled: false` on the real robot.
 
+### 7.4 Correction with the Central Pillar (`loc_fix`, `pillar_pose.cpp`, test `test_pillar_pose`, 9 tests)
+On L1 the upright lidar (1.1 m high) sees no rail and no wall of the field. It sees the Central Pillar (28 to 37 points at 3.4 m) and the towers, and the towers are not in the map.
+So nothing holds the yaw: Cartographer turns slowly around the pillar (6 deg = 0.35 m at the Transfer Area), also while the robot stands (2 to 3 cm per second).
+A restart of the trajectory at the measured pose did not help for long, after 10 s the error was 0.06 to 0.22 m again.
+
+`loc_fix` measures the pose without Cartographer in every scan (circle fit on the pillar + yaw of the gyro) and puts the difference into `map -> cmap`.
+Full matches in Gazebo Classic with the opponent, gyro with a constant error of 0.1 deg/s (`gyro_bias_z:=0.00175`), error against the truth on L1:
+
+| | mean | 95 % | max |
+|---|---|---|---|
+| off, seed 1 | 0.364 | 0.853 | 0.886 m |
+| on, seed 1 | 0.020 | 0.067 | 0.140 m |
+| on, seed 3 | 0.019 | 0.065 | 0.122 m |
+| on, seed 4, bias the other way | 0.019 | 0.076 | 0.110 m |
+| on, seed 2, red | 0.020 | 0.074 | 0.186 m |
+
+Costs about 4 % of a core more in br_autonomy_node (200 Hz IMU, on the PC).
+Not measured on the robot. The gyro of the sim has no noise and no scale error, the lidar has no skew. The yaw starts from the zone pose, so a robot that stands 1 deg off is 0.06 m off on L1.
+A hall with walls in the map should hold Cartographer better than the empty sim (not tested with loc_fix).
+
 ## 8. Lidar deskew (`br_deskew`) and a sim lidar like the real driver
 Cause (see the lidar stamping finding in 6.7): the E12 driver stamps the whole 0.2 s scan with `now()` after the last packet and has no time per point. `br_deskew`
 (`src/br_stack/br_deskew`, README there) takes the time of every point from its azimuth (600 packets, 0.6 deg each, packet order), moves it with the odometry to the
