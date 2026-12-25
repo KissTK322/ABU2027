@@ -16,6 +16,9 @@
 	<xacro:arg name="odom_topic" default="/odom"/>
 	<xacro:arg name="odom_tf" default="true"/>
 	<xacro:arg name="drive_rate" default="50.0"/>
+	<!-- br_gazebo_blocks: moves the blocks of the world as the match goes on -->
+	<xacro:arg name="blocks" default="false"/>
+	<xacro:arg name="team" default="blue"/>
 	<!-- Sensors. lidar_mode 3d: /cloud_raw, 2d: /scan, none: no lidar -->
 	<xacro:arg name="lidar_mode" default="3d"/>
 	<!-- gpu_ray: sees the visuals. ray: CPU, sees the collisions -->
@@ -61,7 +64,9 @@
 		</inertial>
 		<xacro:if value="${'$(arg body_mesh)' == 'true'}">
 		<visual>
-			<origin xyz="0 0 ${gap - Z}" rpy="1.57079632679 0 0"/>
+			<!-- Half a turn: the arm of the CAD is on its -x side,
+				the BR works with its +x side to the spots -->
+			<origin xyz="0 0 ${gap - Z}" rpy="1.57079632679 0 3.14159265359"/>
 			<geometry>
 				<mesh filename="file://$(find br_gazebo)/meshes/br_body.obj" scale="1 1 1"/>
 			</geometry>
@@ -281,6 +286,15 @@
 			<base_link_height>${Z}</base_link_height>
 		</plugin>
 	</gazebo>
+
+	<xacro:if value="${'$(arg blocks)' == 'true'}">
+	<gazebo>
+		<plugin name="br_gazebo_blocks" filename="libbr_gazebo_blocks.so">
+			<team>$(arg team)</team>
+			<base_link_height>${Z}</base_link_height>
+		</plugin>
+	</gazebo>
+	</xacro:if>
 
 	<!-- cmd_vel (body frame) -> velocity of the model.
 		The odometry is the true pose of the model -->

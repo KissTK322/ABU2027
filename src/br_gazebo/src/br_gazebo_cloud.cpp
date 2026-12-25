@@ -1,9 +1,11 @@
 // BR Gazebo cloud, corrects the angles of gpu_ray, /cloud_gpu -> /cloud_raw
 // gpu_ray of Gazebo 11 is one step off: every point has the angles of the
 // row below (2.70 deg) and of the column before (0.60 deg). ray is right
+// Also drops the points on the own body
 // Robot Club KMITL (RB27) BR team
 
 #include <cmath>
+#include <cstring>
 #include <memory>
 
 // ROS2 RCLCPP
@@ -27,6 +29,11 @@ class br_rbc_gazebo_cloud : public rclcpp::Node{
 		declare_parameter("column_step", 0.0104895);
 		get_parameter("column_step", f64Column);
 
+		// Points in this square around the lidar are the own body (0 = keep them)
+		// Only right with the lidar in the middle of the robot (placeholder mount)
+		declare_parameter("self_half", 0.32);
+		get_parameter("self_half", f64Self);
+
 		pubCloud = create_publisher<sensor_msgs::msg::PointCloud2>("/cloud_raw", rclcpp::QoS(5));
 		subCloud = create_subscription<sensor_msgs::msg::PointCloud2>(
 			"/cloud_gpu", rclcpp::SensorDataQoS(),
@@ -39,23 +46,34 @@ class br_rbc_gazebo_cloud : public rclcpp::Node{
 	void cloud_callback(sensor_msgs::msg::PointCloud2::UniquePtr msgCloud){
 		const double c = std::cos(f64Column), s = std::sin(f64Column);
 		sensor_msgs::PointCloud2Iterator<float> it(*msgCloud, "x");
-		for(; it != it.end(); ++it){
+		const size_t step = msgCloud->point_step;
+		size_t from = 0, kept = 0;
+		for(; it != it.end(); ++it, from++){
 			const double flat = std::hypot(it[0], it[1]);
-			if(!std::isfinite(flat) || flat < 1e-6) continue;
-			const double range = std::hypot(flat, it[2]);
-			const double angle = std::atan2(it[2], flat) + f64Step;
-			const double k = range * std::cos(angle) / flat;
-			const double x = k * it[0], y = k * it[1];
-			it[0] = static_cast<float>(c * x - s * y);
-			it[1] = static_cast<float>(s * x + c * y);
-			it[2] = static_cast<float>(range * std::sin(angle));
+			if(std::isfinite(flat) && flat > 1e-6){
+				const double range = std::hypot(flat, it[2]);
+				const double angle = std::atan2(it[2], flat) + f64Step;
+				const double k = range * std::cos(angle) / flat;
+				const double x = k * it[0], y = k * it[1];
+				it[0] = static_cast<float>(c * x - s * y);
+				it[1] = static_cast<float>(s * x + c * y);
+				it[2] = static_cast<float>(range * std::sin(angle));
+				if(std::fabs(it[0]) < f64Self && std::fabs(it[1]) < f64Self) continue;
+			}
+			if(kept != from) std::memcpy(&msgCloud->data[kept * step], &msgCloud->data[from * step], step);
+			kept++;
 		}
+		// One row, like the plugin makes it
+		msgCloud->height = 1;
+		msgCloud->width = static_cast<uint32_t>(kept);
+		msgCloud->row_step = static_cast<uint32_t>(kept * step);
+		msgCloud->data.resize(kept * step);
 		pubCloud->publish(std::move(msgCloud));
 	}
 
 	rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr pubCloud;
 	rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr subCloud;
-	double f64Step = 0.0471367, f64Column = 0.0104895;
+	double f64Step = 0.0471367, f64Column = 0.0104895, f64Self = 0.32;
 };
 
 int main(int argc, char **argv){

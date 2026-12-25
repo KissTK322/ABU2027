@@ -22,6 +22,24 @@ Test (gzserver only, no window) :
 colcon test --packages-select br_gazebo
 ```
 
+## Full match
+```
+ros2 launch br_gazebo br_drive_gazebo.launch.xml team:=blue zone:=1
+```
+Like `br_drive_gz`: the autonomy plays, the E12 tracker (not edited) drives through the limiter, the mechanism and the TR are fake.
+Arguments `team`, `zone` 0|1|2, `gui`, `rviz`, `time_scale`, `t_end`, `start_delay`, `strategy`, `drive_model`, `odom_source`, `tracker_params`.
+The robot drives on its true pose, there is no `pose_source` yet. So a match shows the driving and the plan, not the localization.
+- `br_gazebo_blocks` (model plugin, `blocks:=true`) moves the blocks of the world file: storage -> Transfer Area -> robot -> spot.
+  Nothing is created or removed. The blocks have no physics, the robot drives through them.
+  An upper block always lies on the one below. On the robot the two blocks are one stack on the lowest arm (placeholder, the real arm may
+  hold them in another way). Two Earth blocks are 1.08 m high, they hide the view of the placeholder camera (1.15 m).
+- The body mesh is turned by half a turn, `br_gz` does not do that. The arm of the CAD is on its -x side and the BR works with +x to the spots.
+- The small white box over the robot is the camera at its placeholder mount.
+- The E12 tracker says `done` from the distance only. At the first pick the yaw is still 9 - 11 deg off, later 2 deg.
+- Do not start many sims at the same moment. In 2 of about 110 starts, both with 6 sims at once, the robot did not appear or did not move.
+  The cause is not known (it looks like a lost DDS connection at the start). Start again.
+  With 9 test sims at once `gazebo_ramp` also failed one time, no answer from the `tier` parameter. Alone it passes.
+
 ## /odom is not wheel odometry
 `/odom` and the TF `odom -> base_link` of `planar_move` are the true pose of the robot in the sim, in the field frame, with no error.
 Do not use them to say how good the localization is, and do not give them to Cartographer as wheel odometry. Only use them as the truth to compare with.
@@ -38,7 +56,7 @@ Do not use them to say how good the localization is, and do not give them to Car
 `br_gazebo_terrain` is a model plugin. In every physics step it sets z, roll and pitch from the field model: ground 0, ramp 0 to 0.6 m
 (|x| 3 .. 4, y 2.7 to -0.8, 9.73 deg), L1 0.6, L2 0.9. x, y and yaw stay with `planar_move`. Formulas of `br_gz_terrain`.
 - The tier follows the ramp ends. Parameter `tier` 0|1|2 of the node `br_gazebo_terrain`: the mechanism writes it at the end of a
-  climb, then the robot moves there in 1.6 s and the answer comes after that. For `br_fake.launch.xml`: `tier_node:=br_gazebo_terrain`.
+  climb, then the robot moves there in 1.6 s and the answer comes after that. For `br_fake.launch.xml`: `tier_node:=/br_gazebo_terrain`.
 - It is not a drive test of the ramp: no gravity, no wheel slip on the slope, no tipping.
 
 ## Wheel odometry
@@ -54,7 +72,7 @@ All mounts (xyz and angle) are in `config/sensors.yaml`, the only place to chang
 | gzserver, all sensors on | 25 - 27 % of one core, 570 MB | 35 - 39 % of one core, 1420 MB |
 | real time factor | 1.00 | 0.89 - 0.93 (0.60 in one run with the lidar alone) |
 | beam angles | one step off (2.70 deg up, 0.60 deg sideways), `br_gazebo_cloud` corrects it | right |
-| own body | 8 points per scan | 0 |
+| own body | about 420 points per scan, `br_gazebo_cloud` drops them (`self_half` 0.32 m) | 0 |
 | needs a display | yes | no |
 
 - `gpu_ray` sees the visuals, `ray` sees the collisions. So the field mesh and the blocks also have a collision that only the
@@ -134,6 +152,21 @@ Error of the wheel odometry on this route, one run each (the error values in the
 | deadwheel | 0.25 m | 0.28 m | 6.4 deg |
 | fused | 0.34 m | 0.19 m | 0.2 deg |
 
+Full match, 180 s, 2 to 6 sims at once:
+
+| start | score | blocks | way | stuck |
+|---|---|---|---|---|
+| Blue B (3 runs) | 310, 310, 300 | 10 | 45 m | 0 |
+| Blue A (2 runs) | 285, 295 | 9 | 49 m | 0 |
+| Blue L1 retry | 290 | 9 | 44 m | 0 |
+| Red B (3 runs) | 305, 305, 305 | 10 | 54 m | 0 |
+
+Older full matches (also in `br_gz`) have a too high score: PLACE did not name its block, so the robot never got empty
+(2 blocks picked, 12 placed, score 330 - 340). Fixed in `br_bt`.
+Way off the path: mean 0.01 m, max 0.08 - 0.24 m (max at the Transfer Area). Gap to the ramp rails: 0.19 m on the ramp, but only
+0.03 - 0.04 m at the rail ends on L1. With the window: gzserver 41 %, gzclient 47 %, tracker 5 %, autonomy 5 % of one core.
+
 # TODO
+- The path passes the rail end (3.0, -0.80) with 0.03 m, a pose error of the localization will touch it
 - Real mount of the lidar and the camera in `config/sensors.yaml`
 - `/cloud` without the points of the own body, like `br_gz_cloud_filter`

@@ -17,6 +17,8 @@
 	<arg name="zone" default="B"/>
 	<arg name="gui" default="false"/>
 	<arg name="rviz" default="false"/>
+	<!-- true: the blocks follow /br/world and /br/transfer_area (br_drive_gazebo) -->
+	<arg name="blocks" default="false"/>
 	<arg name="footprint_width" default="0.60"/>
 	<arg name="base_link_height" default="0.50"/>
 	<arg name="body_mesh" default="true"/>
@@ -69,7 +71,7 @@
 	<!-- Robot model -->
 	<node pkg="robot_state_publisher" exec="robot_state_publisher" name="robot_state_publisher" output="screen">
 		<param name="use_sim_time" value="true"/>
-		<param name="robot_description" type="str" value="$(command 'xacro $(find-pkg-share br_gazebo)/urdf/br.urdf.xacro footprint_width:=$(var footprint_width) base_link_height:=$(var base_link_height) body_mesh:=$(var body_mesh) cmd_vel_topic:=$(var planar_topic) odom_topic:=$(var odom_topic) odom_tf:=$(var odom_tf) drive_rate:=$(var drive_rate) lidar_mode:=$(var lidar_mode) lidar_type:=$(var lidar_type) imu:=$(var imu) camera:=$(var camera) sensor_params:=$(var sensor_params)')"/>
+		<param name="robot_description" type="str" value="$(command 'xacro $(find-pkg-share br_gazebo)/urdf/br.urdf.xacro blocks:=$(var blocks) team:=$(var team) footprint_width:=$(var footprint_width) base_link_height:=$(var base_link_height) body_mesh:=$(var body_mesh) cmd_vel_topic:=$(var planar_topic) odom_topic:=$(var odom_topic) odom_tf:=$(var odom_tf) drive_rate:=$(var drive_rate) lidar_mode:=$(var lidar_mode) lidar_type:=$(var lidar_type) imu:=$(var imu) camera:=$(var camera) sensor_params:=$(var sensor_params)')"/>
 	</node>
 
 	<timer period="$(var spawn_delay)">

@@ -58,6 +58,8 @@ NodeStatus MechOpAction::onStart(){
 		const int layer = portOr<int>(*this, "layer", -1);
 		g.layer = uint8_t(layer >= 0 ? layer : s->height);
 		g.tier = s->tier;
+		// The mechanism removes this block from its carry list
+		(br::nextLayerNeeds(*s) == BlockType::Sky ? g.n_sky : g.n_earth) = 1;
 	}else if(op == "CLIMB_UP"){
 		op_ = mech_op::CLIMB_UP;
 		a.type = br::ActionType::ClimbUp;

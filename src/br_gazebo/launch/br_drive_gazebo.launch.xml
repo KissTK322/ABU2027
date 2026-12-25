@@ -1,0 +1,79 @@
+<!-- BR plays a full match in Gazebo Classic and the E12 tracker really drives the robot
+	br_autonomy -> /br/poses -> br_traj -> path -> iRob_maneuv3r_tracker -> /cmd_vel
+	-> br_gz_mecanum (limits) -> planar_move -> odom -> TF
+	br_gazebo_terrain sets z and tilt, br_gazebo_blocks shows the blocks
+	Pick, place, climb and the deliveries stay fake (fake_mechanism, fake_tr)
+	The robot drives on its true pose (pose_source truth of br_drive_gz), Cartographer is not here yet
+	zone 0 start_A, 1 start_B, 2 L1_retry. gui:=true opens the Gazebo window
+	time_scale > 1 only speeds up the fake mechanism and fake TR, the robot drives at real speed -->
+<launch>
+	<arg name="team" default="blue"/>
+	<arg name="zone" default="1"/>
+	<arg name="gui" default="true"/>
+	<arg name="rviz" default="false"/>
+	<!-- Nothing uses the lidar and the camera here -->
+	<arg name="lidar_mode" default="none"/>
+	<arg name="camera" default="false"/>
+	<arg name="body_mesh" default="true"/>
+	<arg name="software_render" default="false"/>
+	<arg name="time_scale" default="1.0"/>
+	<arg name="t_end" default="180.0"/>
+	<arg name="start_delay" default="15.0"/>
+	<arg name="strategy" default=""/>
+	<arg name="drive_model" default="mecanum_a"/>
+	<arg name="mecanum_params" default="$(find-pkg-share br_gazebo)/config/mecanum_a.yaml"/>
+	<arg name="odom_source" default="wheel"/>
+	<arg name="tracker_params" default="$(find-pkg-share br_gazebo)/config/irob_maneuv3r_sim_br.yaml"/>
+
+	<!-- The included launch files set their own
+		team, zone, rviz, gui values, keep ours first -->
+	<let name="my_team" value="$(var team)"/>
+	<let name="my_zone" value="$(var zone)"/>
+	<let name="my_scale" value="$(var time_scale)"/>
+
+	<include file="$(find-pkg-share br_gazebo)/launch/br_gazebo.launch.xml">
+		<arg name="team" value="$(var my_team)"/>
+		<arg name="zone" value="$(eval '&quot;A&quot; if &quot;$(var my_zone)&quot; == &quot;0&quot; else (&quot;R&quot; if &quot;$(var my_zone)&quot; == &quot;2&quot; else &quot;B&quot;)')"/>
+		<arg name="gui" value="$(var gui)"/>
+		<arg name="rviz" value="$(var rviz)"/>
+		<arg name="blocks" value="true"/>
+		<arg name="lidar_mode" value="$(var lidar_mode)"/>
+		<arg name="camera" value="$(var camera)"/>
+		<arg name="body_mesh" value="$(var body_mesh)"/>
+		<arg name="software_render" value="$(var software_render)"/>
+		<arg name="drive_model" value="$(var drive_model)"/>
+		<arg name="mecanum_params" value="$(var mecanum_params)"/>
+		<arg name="odom_source" value="$(var odom_source)"/>
+	</include>
+
+	<!-- Autonomy and the fake mechanism, br_gazebo_terrain holds
+		the tier parameter, the sim clock is the time base -->
+	<include file="$(find-pkg-share br_autonomy)/launch/br_fake.launch.xml">
+		<arg name="team" value="$(var my_team)"/>
+		<arg name="zone" value="$(var my_zone)"/>
+		<arg name="time_scale" value="$(var my_scale)"/>
+		<arg name="t_end" value="$(var t_end)"/>
+		<arg name="start_delay" value="$(var start_delay)"/>
+		<arg name="strategy" value="$(var strategy)"/>
+		<arg name="traj_impl" value="br"/>
+		<arg name="fake_tracker" value="false"/>
+		<arg name="tier_node" value="/br_gazebo_terrain"/>
+		<arg name="use_sim_time" value="true"/>
+	</include>
+
+	<group>
+		<push-ros-namespace namespace="br"/>
+
+		<!-- E12 tracker, not edited. Its cmd_vel goes to the limiter -->
+		<node pkg="irob_maneuv3r" exec="iRob_maneuv3r_tracker" name="iRob_maneuv3r_tracker" output="screen">
+			<param from="$(var tracker_params)"/>
+			<param name="use_sim_time" value="true"/>
+			<remap from="cmd_vel" to="/cmd_vel"/>
+		</node>
+
+		<node pkg="br_fake_hw" exec="fake_tr" name="fake_tr" output="screen">
+			<param name="time_scale" value="$(var my_scale)"/>
+			<param name="use_sim_time" value="true"/>
+		</node>
+	</group>
+</launch>

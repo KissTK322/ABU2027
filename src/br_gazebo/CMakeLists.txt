@@ -12,6 +12,9 @@ find_package(sensor_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(Eigen3 REQUIRED)
+find_package(ament_index_cpp REQUIRED)
+find_package(br_interfaces REQUIRED)
+find_package(br_core REQUIRED)
 # Gazebo Classic is not on Jazzy, then the plugin is not built
 find_package(gazebo_ros QUIET)
 
@@ -36,7 +39,11 @@ if(gazebo_ros_FOUND)
 		src/br_gazebo_terrain.cpp
 	)
 	ament_target_dependencies(br_gazebo_terrain SYSTEM gazebo_dev rclcpp nav_msgs)
-	install(TARGETS br_gazebo_terrain DESTINATION lib)
+	add_library(br_gazebo_blocks SHARED
+		src/br_gazebo_blocks.cpp
+	)
+	ament_target_dependencies(br_gazebo_blocks SYSTEM gazebo_dev rclcpp ament_index_cpp br_interfaces br_core)
+	install(TARGETS br_gazebo_terrain br_gazebo_blocks DESTINATION lib)
 endif()
 
 # The meshes, the drive nodes (plain ROS, no gz) and their
@@ -58,6 +65,7 @@ set(BR_GZ_FILES
 	${BR_GZ_DIR}/config/dead_wheel.yaml
 	${BR_GZ_DIR}/config/ekf_sim.yaml
 	${BR_GZ_DIR}/config/ekf_fused.yaml
+	${BR_GZ_DIR}/config/irob_maneuv3r_sim_br.yaml
 )
 foreach(file ${BR_GZ_FILES})
 	if(NOT EXISTS ${file})
@@ -72,7 +80,7 @@ foreach(name br_gz_mecanum br_gz_wheel_odom br_gz_dead_wheel_odom br_gz_imu)
 	target_link_libraries(${name} Eigen3::Eigen)
 	install(TARGETS ${name} DESTINATION lib/${PROJECT_NAME})
 endforeach()
-foreach(name mecanum_a mecanum_map wheel_odom dead_wheel ekf_sim ekf_fused)
+foreach(name mecanum_a mecanum_map wheel_odom dead_wheel ekf_sim ekf_fused irob_maneuv3r_sim_br)
 	install(FILES ${BR_GZ_DIR}/config/${name}.yaml DESTINATION share/${PROJECT_NAME}/config)
 endforeach()
 
@@ -89,7 +97,7 @@ install(
 	DESTINATION share/${PROJECT_NAME}
 )
 
-# GAZEBO_MODEL_PATH for model://, GAZEBO_PLUGIN_PATH for the terrain plugin
+# GAZEBO_MODEL_PATH for model://, GAZEBO_PLUGIN_PATH for our plugins
 ament_environment_hooks(env-hooks/br_gazebo.dsv)
 
 if(BUILD_TESTING)
@@ -148,7 +156,20 @@ if(BUILD_TESTING)
 			sensor_msgs
 		)
 
-		foreach(mode drive spawn topics stop limits ramp room sensors)
+		# Watches a match of the autonomy and the E12 tracker
+		add_executable(br_gazebo_match_check
+			test/br_gazebo_match_check.cpp
+		)
+
+		ament_target_dependencies(
+			br_gazebo_match_check
+			rclcpp
+			geometry_msgs
+			nav_msgs
+			br_interfaces
+		)
+
+		foreach(mode drive spawn topics stop limits ramp match room sensors)
 			add_test(
 				NAME gazebo_${mode}
 				COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test/drive_test.sh ${mode} $<TARGET_FILE:br_gazebo_drive_check>

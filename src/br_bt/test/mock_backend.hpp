@@ -188,6 +188,9 @@ class MockBackend : public IRobotBackend {
 				if(!s) return "no building spot within reach";
 				a.poi = s->id;
 				if(g.layer != s->height) return "layer " + std::to_string(g.layer) + " != spot height " + std::to_string(s->height);
+				// The real mechanism only knows the counts of the goal
+				const bool sky = br::nextLayerNeeds(*s) == br::BlockType::Sky;
+				if(g.n_earth != (sky ? 0 : 1) || g.n_sky != (sky ? 1 : 0)) return "PLACE must name its one block";
 				break;
 			}
 			case mech_op::CLIMB_UP: a.type = br::ActionType::ClimbUp; break;
