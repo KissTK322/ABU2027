@@ -112,6 +112,7 @@ tWebConfig web_loadConfig(const std::string &path){
 				p.bSim = spec["sim"].as<bool>(false);
 				p.bSimEnv = spec["sim_env"].as<bool>(false);
 				p.bNeedsMap = spec["needs_map"].as<bool>(false);
+				p.sMapPrefix = spec["map_prefix"].as<std::string>("");
 				if(p.sCommand.empty()){
 					throw std::runtime_error("profile " + p.sName + " has no command");
 				}

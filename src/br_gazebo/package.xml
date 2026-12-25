@@ -14,19 +14,25 @@
   <depend>geometry_msgs</depend>
   <depend>nav_msgs</depend>
   <depend>eigen</depend>
+  <depend>yaml-cpp</depend>
   <depend>ament_index_cpp</depend>
   <depend>br_interfaces</depend>
   <depend>br_core</depend>
+  <depend>br_deskew</depend>
+  <depend>tf2</depend>
+  <depend>tf2_ros</depend>
+  <depend>tf2_msgs</depend>
   <depend condition="$ROS_DISTRO == humble">gazebo_dev</depend>
 
   <exec_depend condition="$ROS_DISTRO == humble">gazebo_ros</exec_depend>
   <exec_depend condition="$ROS_DISTRO == humble">gazebo_plugins</exec_depend>
   <exec_depend>br_autonomy</exec_depend>
   <exec_depend>br_fake_hw</exec_depend>
+  <exec_depend>br_traj</exec_depend>
+  <exec_depend>cartographer_ros</exec_depend>
   <exec_depend>irob_maneuv3r</exec_depend>
   <exec_depend>robot_localization</exec_depend>
   <exec_depend>robot_state_publisher</exec_depend>
-  <exec_depend>tf2_ros</exec_depend>
   <exec_depend>xacro</exec_depend>
   <exec_depend>rviz2</exec_depend>
   <exec_depend>ros2launch</exec_depend>
@@ -34,7 +40,6 @@
   <test_depend condition="$ROS_DISTRO == humble">gazebo_msgs</test_depend>
   <test_depend>ament_cmake_gtest</test_depend>
   <test_depend>rosgraph_msgs</test_depend>
-  <test_depend>tf2_ros</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

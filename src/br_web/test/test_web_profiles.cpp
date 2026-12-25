@@ -1,6 +1,7 @@
 // BR web app tests: launch profiles with sleep commands
 // Robot Club KMITL (RB27) BR team
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -202,12 +203,12 @@ TEST(WebConfigFile, ShippedWebYamlDefaultsToL1AndPassesTheTierToTheAutonomyModes
 			EXPECT_NE(p.sCommand.find("max_tier:={max_tier}"), std::string::npos) << p.sName;
 			++n;
 		}
-		if(p.sName == "match_gz" || p.sName == "drive_gz" || p.sName == "carto_gz"){
+		if(p.sName == "match_gz" || p.sName == "drive_gz" || p.sName == "carto_gz" || p.sName == "drive_gazebo" || p.sName == "carto_gazebo"){
 			EXPECT_NE(p.sCommand.find("BR_MAX_TIER={max_tier}"), std::string::npos) << p.sName;
 			++n;
 		}
 	}
-	EXPECT_EQ(n, 5);
+	EXPECT_EQ(n, 7);
 }
 
 TEST(WebConfigFile, ShippedWebYamlParsesAndEveryProfileHasACommand){
@@ -221,13 +222,13 @@ TEST(WebConfigFile, ShippedWebYamlParsesAndEveryProfileHasACommand){
 
 TEST(WebConfigFile, SimFlagIsReadFromTheShippedYaml){
 	const tWebConfig c = web_loadConfig(BR_WEB_CONFIG);
-	const std::set<std::string> sim = {"gazebo", "gazebo3d", "match_gz", "drive_gz", "carto_gz", "map_gz"};
+	const std::set<std::string> sim = {"gazebo", "gazebo3d", "match_gz", "drive_gz", "carto_gz", "map_gz", "gazebo_classic", "drive_gazebo", "carto_gazebo", "map_gazebo"};
 	int n = 0;
 	for(const auto &p : c.vProfiles){
 		EXPECT_EQ(p.bSim, sim.count(p.sName) == 1) << p.sName;
 		n += p.bSim ? 1 : 0;
 	}
-	EXPECT_EQ(n, 6);
+	EXPECT_EQ(n, 10);
 }
 
 TEST(WebConfigFile, SimFlagDefaultsToFalseAndIsExposedInTheConfigJson){
@@ -305,19 +306,55 @@ TEST_F(WebProfilesTest, ProfileWithNeedsMapDoesNotStartWithoutTheMapFile){
 	fs::remove_all(c.sSimMapsDir);
 }
 
+TEST_F(WebProfilesTest, MapPrefixGivesAProfileItsOwnMaps){
+	tWebConfig c = cfg;
+	c.sSimMapsDir = (fs::temp_directory_path() / ("br_web_maps3_" + std::to_string(::getpid()))).string();
+	fs::create_directories(c.sSimMapsDir);
+	tWebProfile p = mk("m", "echo [{sim_pbstream}]; sleep 30");
+	p.bNeedsMap = true;
+	p.sMapPrefix = "abc";
+	c.vProfiles = {p};
+	profiles = std::make_unique<WebProfiles>(c);
+	EXPECT_EQ(profiles->web_simMapPath("abc"), c.sSimMapsDir + "/abc.pbstream");
+	ASSERT_TRUE(profiles->web_setSimEnv("diamond_hall", "corner"));
+	EXPECT_EQ(profiles->web_simMapPath("abc"), c.sSimMapsDir + "/abc_hall_corner.pbstream");
+	ASSERT_TRUE(profiles->web_setSimEnv("diamond_hall_noceil", "centre"));
+	const std::string map = c.sSimMapsDir + "/abc_hall_noceil_centre.pbstream";
+	std::string err;
+	EXPECT_FALSE(profiles->web_start("m", err));
+	EXPECT_NE(err.find(map), std::string::npos) << err;
+	std::ofstream(map) << "x";
+	ASSERT_TRUE(profiles->web_start("m", err)) << err;
+	ASSERT_TRUE(waitFor([&](){ return profiles->web_tail("m", 10).find("[" + map + "]") != std::string::npos; })) << profiles->web_tail("m", 10);
+	fs::remove_all(c.sSimMapsDir);
+}
+
+// Two sims at once would fight for the topics
+TEST(WebConfigFile, EverySimModeStopsTheOthers){
+	const tWebConfig c = web_loadConfig(BR_WEB_CONFIG);
+	for(const auto &p : c.vProfiles){
+		for(const auto &o : c.vProfiles){
+			if(p.bSim && o.bSim && p.sName != o.sName){
+				EXPECT_EQ(std::count(p.vConflicts.begin(), p.vConflicts.end(), o.sName), 1) << p.sName << " " << o.sName;
+			}
+		}
+	}
+}
+
 TEST(WebConfigFile, ShippedWebYamlHasTheSimEnvProfilesAndTheMapSetting){
 	const tWebConfig c = web_loadConfig(BR_WEB_CONFIG);
 	EXPECT_EQ(c.sSimEnv, "field");
 	EXPECT_EQ(c.sSimFieldPos, "centre");
 	EXPECT_EQ(c.vSimFieldPos.size(), 4u);
-	const std::set<std::string> env = {"gazebo", "gazebo3d", "drive_gz", "carto_gz", "map_gz"};
+	const std::set<std::string> env = {"gazebo", "gazebo3d", "drive_gz", "carto_gz", "map_gz", "gazebo_classic", "drive_gazebo", "carto_gazebo", "map_gazebo"};
 	for(const auto &p : c.vProfiles){
 		EXPECT_EQ(p.bSimEnv, env.count(p.sName) == 1) << p.sName;
-		EXPECT_EQ(p.bNeedsMap, p.sName == "carto_gz") << p.sName;
+		EXPECT_EQ(p.bNeedsMap, p.sName == "carto_gz" || p.sName == "carto_gazebo") << p.sName;
 		if(p.bSimEnv){
 			EXPECT_NE(p.sCommand.find("{sim_env_args}"), std::string::npos) << p.sName;
 		}
-		if(p.sName == "carto_gz" || p.sName == "map_gz"){
+		EXPECT_EQ(p.sMapPrefix, p.sName == "carto_gazebo" || p.sName == "map_gazebo" ? "abu2027_gazebo_3d" : "") << p.sName;
+		if(p.sName == "carto_gz" || p.sName == "map_gz" || p.sName == "carto_gazebo" || p.sName == "map_gazebo"){
 			EXPECT_NE(p.sCommand.find("pbstream:={sim_pbstream}"), std::string::npos) << p.sName;
 		}
 	}

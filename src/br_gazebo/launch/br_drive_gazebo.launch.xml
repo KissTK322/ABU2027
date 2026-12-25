@@ -3,16 +3,25 @@
 	-> br_gz_mecanum (limits) -> planar_move -> odom -> TF
 	br_gazebo_terrain sets z and tilt, br_gazebo_blocks shows the blocks
 	Pick, place, climb and the deliveries stay fake (fake_mechanism, fake_tr)
-	The robot drives on its true pose (pose_source truth of br_drive_gz), Cartographer is not here yet
+	pose_source truth (default): the robot drives on its true pose
+	pose_source cartographer: it drives on the Cartographer pose (3D map pbstream), the autonomy starts the trajectory
+	pose_source observe: it drives on the true pose, Cartographer runs beside it on /tf_carto
+	pose_check true: br_gz_pose_check compares the Cartographer pose with the true one
 	zone 0 start_A, 1 start_B, 2 L1_retry. gui:=true opens the Gazebo window
 	time_scale > 1 only speeds up the fake mechanism and fake TR, the robot drives at real speed -->
 <launch>
 	<arg name="team" default="blue"/>
 	<arg name="zone" default="1"/>
+	<!-- env field, diamond_hall or diamond_hall_noceil, field_pos centre, near_stage, near_wall, corner. The hall
+		is made at every start from the yaml of br_gz (hall_config, empty: the one of env), all sizes are guesses -->
+	<arg name="env" default="field"/>
+	<arg name="field_pos" default="centre"/>
+	<arg name="hall_config" default=""/>
 	<arg name="gui" default="true"/>
 	<arg name="rviz" default="false"/>
-	<!-- Nothing uses the lidar and the camera here -->
-	<arg name="lidar_mode" default="none"/>
+	<arg name="pose_source" default="truth"/>
+	<!-- Only Cartographer uses the lidar, nothing uses the camera -->
+	<arg name="lidar_mode" default="$(eval '&quot;none&quot; if &quot;$(var pose_source)&quot; == &quot;truth&quot; else &quot;3d&quot;')"/>
 	<arg name="camera" default="false"/>
 	<arg name="body_mesh" default="true"/>
 	<arg name="software_render" default="false"/>
@@ -24,19 +33,36 @@
 	<arg name="mecanum_params" default="$(find-pkg-share br_gazebo)/config/mecanum_a.yaml"/>
 	<arg name="odom_source" default="wheel"/>
 	<arg name="tracker_params" default="$(find-pkg-share br_gazebo)/config/irob_maneuv3r_sim_br.yaml"/>
+	<!-- autonomy false: only the tracker chain, scripts send paths to /br/poses -->
+	<arg name="autonomy" default="true"/>
+	<arg name="pbstream" default="$(env HOME)/br_stack/maps/abu2027_gazebo_3d$(eval '{&quot;diamond_hall&quot;: &quot;_hall_$(var field_pos)&quot;, &quot;diamond_hall_noceil&quot;: &quot;_hall_noceil_$(var field_pos)&quot;}.get(&quot;$(var env)&quot;, &quot;&quot;)').pbstream"/>
+	<!-- lua ours or senior, same files as br_drive_gz -->
+	<arg name="lua" default="ours"/>
+	<arg name="pose_check" default="false"/>
+	<arg name="pose_check_csv" default=""/>
+	<!-- The autonomy restarts the trajectory at the Transfer Area when the pose is off -->
+	<arg name="loc_reset" default="true"/>
+	<arg name="loc_reset_min_points" default="30"/>
 
 	<!-- The included launch files set their own
 		team, zone, rviz, gui values, keep ours first -->
 	<let name="my_team" value="$(var team)"/>
 	<let name="my_zone" value="$(var zone)"/>
 	<let name="my_scale" value="$(var time_scale)"/>
+	<!-- Not named odom_topic, br_gazebo.launch.xml has an argument with this name -->
+	<let name="loc_odom" value="$(eval '{&quot;ekf&quot;: &quot;/odom_ekf&quot;, &quot;mecanum&quot;: &quot;/odom_mecanum&quot;, &quot;deadwheel&quot;: &quot;/odom_deadwheel&quot;, &quot;fused&quot;: &quot;/odom_fused&quot;}.get(&quot;$(var odom_source)&quot;, &quot;/odom_wheel&quot;)')"/>
+	<let name="loc_lua" value="$(eval '(&quot;br_localize_3d_senior_sim&quot; if &quot;$(var lua)&quot; == &quot;senior&quot; else &quot;br_localize_3d_sim&quot;) + (&quot;_obs&quot; if &quot;$(var pose_source)&quot; == &quot;observe&quot; else &quot;&quot;) + ((&quot;_odom&quot; if &quot;$(var odom_source)&quot; != &quot;none&quot; else &quot;&quot;) if &quot;$(var lua)&quot; == &quot;senior&quot; else (&quot;_noodom&quot; if &quot;$(var odom_source)&quot; == &quot;none&quot; else &quot;&quot;)) + &quot;.lua&quot;')"/>
 
 	<include file="$(find-pkg-share br_gazebo)/launch/br_gazebo.launch.xml">
 		<arg name="team" value="$(var my_team)"/>
 		<arg name="zone" value="$(eval '&quot;A&quot; if &quot;$(var my_zone)&quot; == &quot;0&quot; else (&quot;R&quot; if &quot;$(var my_zone)&quot; == &quot;2&quot; else &quot;B&quot;)')"/>
 		<arg name="gui" value="$(var gui)"/>
 		<arg name="rviz" value="$(var rviz)"/>
-		<arg name="blocks" value="true"/>
+		<arg name="env" value="$(var env)"/>
+		<arg name="field_pos" value="$(var field_pos)"/>
+		<arg name="hall_config" value="$(var hall_config)"/>
+		<arg name="blocks" value="$(var autonomy)"/>
+		<arg name="static_map_odom" value="$(eval '&quot;false&quot; if &quot;$(var pose_source)&quot; == &quot;cartographer&quot; else &quot;true&quot;')"/>
 		<arg name="lidar_mode" value="$(var lidar_mode)"/>
 		<arg name="camera" value="$(var camera)"/>
 		<arg name="body_mesh" value="$(var body_mesh)"/>
@@ -48,7 +74,7 @@
 
 	<!-- Autonomy and the fake mechanism, br_gazebo_terrain holds
 		the tier parameter, the sim clock is the time base -->
-	<include file="$(find-pkg-share br_autonomy)/launch/br_fake.launch.xml">
+	<include if="$(var autonomy)" file="$(find-pkg-share br_autonomy)/launch/br_fake.launch.xml">
 		<arg name="team" value="$(var my_team)"/>
 		<arg name="zone" value="$(var my_zone)"/>
 		<arg name="time_scale" value="$(var my_scale)"/>
@@ -59,7 +85,33 @@
 		<arg name="fake_tracker" value="false"/>
 		<arg name="tier_node" value="/br_gazebo_terrain"/>
 		<arg name="use_sim_time" value="true"/>
+		<arg name="localization_mode" value="$(eval '&quot;cartographer&quot; if &quot;$(var pose_source)&quot; == &quot;cartographer&quot; else &quot;none&quot;')"/>
+		<arg name="localization_dir" value="$(find-pkg-share br_autonomy)/lua"/>
+		<arg name="localization_basename" value="$(var loc_lua)"/>
+		<arg name="localization_origin" value="[5.15, -5.15, 0.5, 1.5708]"/>
+		<arg name="loc_reset" value="$(eval '&quot;$(var loc_reset)&quot; == &quot;true&quot; and &quot;$(var pose_source)&quot; == &quot;cartographer&quot;')"/>
+		<arg name="loc_reset_min_points" value="$(var loc_reset_min_points)"/>
 	</include>
+
+	<!-- Cartographer on the frozen map. The map starts at the blue start_B pose:
+		map -> cmap (static) -> odom (Cartographer) -> base_link -->
+	<include if="$(eval '&quot;$(var pose_source)&quot; in (&quot;cartographer&quot;, &quot;observe&quot;)')" file="$(find-pkg-share br_autonomy)/launch/br_localization.launch.xml">
+		<arg name="pbstream" value="$(var pbstream)"/>
+		<arg name="configuration_basename" value="$(var loc_lua)"/>
+		<arg name="tf_topic" value="$(eval '&quot;/tf_carto&quot; if &quot;$(var pose_source)&quot; == &quot;observe&quot; else &quot;/tf&quot;')"/>
+		<arg name="odom_topic" value="$(var loc_odom)"/>
+		<arg name="use_sim_time" value="true"/>
+	</include>
+	<node if="$(eval '&quot;$(var pose_source)&quot; in (&quot;cartographer&quot;, &quot;observe&quot;)')" pkg="tf2_ros" exec="static_transform_publisher" name="map_to_cmap"
+		args="--x 5.15 --y -5.15 --z 0.5 --yaw 1.5708 --frame-id map --child-frame-id cmap">
+		<param name="use_sim_time" value="true"/>
+	</node>
+	<node if="$(var pose_check)" pkg="br_gazebo" exec="br_gz_pose_check" name="br_gz_pose_check" output="screen">
+		<param name="csv_file" value="$(var pose_check_csv)" type="str"/>
+		<param name="est_tf_topic" value="$(eval '&quot;/tf_carto&quot; if &quot;$(var pose_source)&quot; == &quot;observe&quot; else &quot;&quot;')" type="str"/>
+		<param name="base_link_height" value="0.5"/>
+		<param name="use_sim_time" value="true"/>
+	</node>
 
 	<group>
 		<push-ros-namespace namespace="br"/>
@@ -71,7 +123,14 @@
 			<remap from="cmd_vel" to="/cmd_vel"/>
 		</node>
 
-		<node pkg="br_fake_hw" exec="fake_tr" name="fake_tr" output="screen">
+		<!-- The autonomy launch has its own br_traj -->
+		<node unless="$(var autonomy)" pkg="br_traj" exec="br_traj" name="br_traj" output="screen">
+			<param name="smooth" value="false"/>
+			<param name="frame_id" value="map"/>
+			<param name="use_sim_time" value="true"/>
+		</node>
+
+		<node if="$(var autonomy)" pkg="br_fake_hw" exec="fake_tr" name="fake_tr" output="screen">
 			<param name="time_scale" value="$(var my_scale)"/>
 			<param name="use_sim_time" value="true"/>
 		</node>

@@ -64,7 +64,7 @@ class WebProfiles{
 		bool web_setSimEnv(const std::string &env, const std::string &fieldPos);
 		std::string web_simEnv() const;
 		std::string web_simFieldPos() const;
-		std::string web_simMapPath() const;			// full path of the map of the current pair
+		std::string web_simMapPath(const std::string &prefix = "") const;			// full path of the map of the current pair
 
 	private:
 		struct tRun{
@@ -82,7 +82,7 @@ class WebProfiles{
 		bool spawn(const tWebProfile &p, tRun &run);
 		bool groupAlive(pid_t pgid) const;
 		void signalGroup(pid_t pgid, int sig) const;
-		std::string expand(const std::string &command) const;
+		std::string expand(const std::string &command, const std::string &mapPrefix = "") const;
 		const tWebProfile *find(const std::string &name) const;
 		bool startInner(const std::string &name, std::string &err, int depth);
 

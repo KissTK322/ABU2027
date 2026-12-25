@@ -40,7 +40,8 @@ follow(){
 	timeout $((PATH_TIMEOUT + 10)) ros2 topic echo --no-daemon /br/irob_stat > "$LOG/stat_$name.txt" 2>&1 &
 	local pid=$!
 	sleep 3
-	timeout 30 ros2 topic pub --once /br/poses nav_msgs/msg/Path "$yaml" > "$LOG/pub_$name.txt" 2>&1
+	# keep-alive: with the default 0.1 s the path is sometimes lost
+	timeout 30 ros2 topic pub --once --keep-alive 2 /br/poses nav_msgs/msg/Path "$yaml" > "$LOG/pub_$name.txt" 2>&1
 	local ok=0 near=0 goal=${list##* } p
 	goal=(${goal//,/ })
 	for i in $(seq 1 "$PATH_TIMEOUT"); do

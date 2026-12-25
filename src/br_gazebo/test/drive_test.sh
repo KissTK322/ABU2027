@@ -1,6 +1,6 @@
 #!/bin/bash
 # Headless test of br_gazebo: gzserver + robot + br_gazebo_drive_check
-# usage: drive_test.sh drive|spawn|topics|stop|limits|ramp|match|room|sensors <path of br_gazebo_drive_check> [launch arguments]
+# usage: drive_test.sh drive|spawn|topics|stop|limits|ramp|match|localize|room|sensors <path of br_gazebo_drive_check> [launch arguments]
 MODE=${1:-drive}
 CHECK=$2
 shift 2
@@ -89,6 +89,25 @@ case $MODE in
 		CHECK=$(dirname "$CHECK")/br_gazebo_match_check
 		run_one 30 team:=blue "$@" -- t_end:=90.0
 		run_one 31 team:=red "$@" -- t_end:=90.0
+		;;
+	localize)
+		# Cartographer on the frozen map next to the true pose, 8 m on the ground. Skipped without the map
+		MAP=${BR_SIM_MAP:-$HOME/br_stack/maps/abu2027_gazebo_3d.pbstream}
+		if [ ! -s "$MAP" ]; then echo "SKIP: no map $MAP, make it with br_map_gazebo.launch.xml"; exit 77; fi
+		export ROS_DOMAIN_ID=92 ROS_LOCALHOST_ONLY=1 GAZEBO_MASTER_URI=http://localhost:11432
+		setsid ros2 launch br_gazebo br_drive_gazebo.launch.xml gui:=false autonomy:=false pose_source:=observe pbstream:="$MAP" pose_check:=true "$@" > "$LOG/launch_32.log" 2>&1 &
+		PGIDS=$!
+		LOC_ROUTE=short PATH_TIMEOUT=60 timeout 200 bash "$HERE/../../br_gz/scripts/br_loc_route.sh" > "$LOG/route.log" 2>&1
+		grep -q "path short done" "$LOG/route.log" || { echo "FAIL: the robot did not finish the path"; FAIL=1; }
+		stop_all
+		LINE=$(grep -o "POSE_CHECK samples.*" "$LOG/launch_32.log" | tail -1)
+		echo "INFO: ${LINE:-no POSE_CHECK}"
+		if echo "$LINE" | awk '{exit !($3 > 50 && $5 < 0.15 && $7 < 0.5 && $11 == 0)}'; then
+			echo "PASS: pose error mean below 0.15 m, max below 0.5 m, tier right"
+		else
+			echo "FAIL: pose error"
+			FAIL=1
+		fi
 		;;
 	room|sensors)
 		SENSORS=()

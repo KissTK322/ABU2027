@@ -28,7 +28,7 @@ ros2 launch br_gazebo br_drive_gazebo.launch.xml team:=blue zone:=1
 ```
 Like `br_drive_gz`: the autonomy plays, the E12 tracker (not edited) drives through the limiter, the mechanism and the TR are fake.
 Arguments `team`, `zone` 0|1|2, `gui`, `rviz`, `time_scale`, `t_end`, `start_delay`, `strategy`, `drive_model`, `odom_source`, `tracker_params`.
-The robot drives on its true pose, there is no `pose_source` yet. So a match shows the driving and the plan, not the localization.
+With `pose_source:=truth` (default) the robot drives on its true pose, so the match shows the driving and the plan, not the localization.
 - `br_gazebo_blocks` (model plugin, `blocks:=true`) moves the blocks of the world file: storage -> Transfer Area -> robot -> spot.
   Nothing is created or removed. The blocks have no physics, the robot drives through them.
   An upper block always lies on the one below. On the robot the two blocks are one stack on the lowest arm (placeholder, the real arm may
@@ -39,6 +39,57 @@ The robot drives on its true pose, there is no `pose_source` yet. So a match sho
 - Do not start many sims at the same moment. In 2 of about 110 starts, both with 6 sims at once, the robot did not appear or did not move.
   The cause is not known (it looks like a lost DDS connection at the start). Start again.
   With 9 test sims at once `gazebo_ramp` also failed one time, no answer from the `tier` parameter. Alone it passes.
+
+## Cartographer 3D
+```
+ros2 launch br_gazebo br_map_gazebo.launch.xml                                  # make the map, about 13 minutes
+ros2 launch br_gazebo br_drive_gazebo.launch.xml pose_source:=cartographer      # match on the pose of Cartographer
+ros2 launch br_gazebo br_drive_gazebo.launch.xml pose_source:=observe autonomy:=false pose_check:=true   # only measure
+```
+- `pose_source` truth|cartographer|observe. `observe`: the robot drives on the true pose and Cartographer only runs beside it (TF on `/tf_carto`).
+- `pose_check:=true` prints the pose error against the truth, `pose_check_csv` writes it to a file. `br_odom_summary.sh` makes the means.
+- `lua` ours|senior, `odom_source` as below, `pbstream` the map, `loc_reset`, `loc_reset_min_points` as in `br_gz`.
+- The map is `~/br_stack/maps/abu2027_gazebo_3d.pbstream`, for the halls with `_hall_<pos>` or `_hall_noceil_<pos>`. Maps are not in the repo.
+- Make the map with nothing else running. With 3 or 4 sims at once Cartographer loses IMU messages (184 Hz, not 200) and the map gets bad.
+- The map run uses the true pose as odometry (`map_odom`, `br_map_3d_gazebo.lua`). So this map is better than a map of the real robot will be.
+- Cartographer 3D reads `odometry_translation_weight` and `odometry_rotation_weight` only with `fix_z_in_3d` (`optimization_problem_3d.cc`).
+  In our Lua files they do nothing. The odometry only helps the first guess of each scan.
+
+Error of the map against the truth: ground 0.10 m, ramp 0.16 m, L1 0.06 m, L2 0.04 m (mean), at most 0.29 m.
+
+Error of the localization on this map, xy in m, mean / max, 3 recorded drives of the full route, every row uses the same 3 drives:
+
+| odom_source | lua | ground | ramp | L1 | all | all in `br_gz` |
+|---|---|---|---|---|---|---|
+| none | ours | 0.175 / 0.75 | 0.362 / 0.54 | 0.273 / 0.75 | 0.230 | 0.242 |
+| none | senior | 0.257 / 0.73 | 0.390 / 0.92 | 0.573 / 1.44 | 0.419 | 0.365 |
+| wheel | ours | 0.136 / 0.37 | 0.283 / 0.41 | 0.249 / 0.58 | 0.196 | 0.230 |
+| wheel | senior | 0.215 / 0.69 | 0.229 / 0.51 | 0.275 / 0.83 | 0.245 | - |
+| mecanum | ours | 0.141 / 0.36 | 0.305 / 0.43 | 0.241 / 0.62 | 0.196 | 0.255 |
+| mecanum | senior | 0.088 / 0.31 | 0.202 / 0.55 | 0.328 / 0.67 | 0.212 | 0.229 |
+| deadwheel | ours | 0.138 / 0.37 | 0.288 / 0.43 | 0.272 / 0.71 | 0.209 | 0.257 |
+| deadwheel | senior | 0.243 / 0.89 | 0.317 / 0.68 | 0.354 / 0.90 | 0.302 | 0.207 |
+| fused | ours | 0.154 / 0.37 | 0.317 / 0.48 | 0.223 / 0.54 | 0.193 | 0.319 |
+| fused | senior | 0.121 / 0.36 | 0.209 / 0.46 | 0.160 / 0.54 | 0.143 | 0.245 |
+
+`br_gz` is `docs/odometry_experiment.md` (another map and other drives, so only a rough comparison). One setting changes by up to 0.1 m
+from drive to drive. The errors of the odometry sources are placeholders, so do not choose the odometry of the real robot from this table.
+
+Full match on the Cartographer pose, Blue B, 180 s:
+
+| map | odom_source | lua | score | blocks | stuck | xy error on L1, mean |
+|---|---|---|---|---|---|---|
+| this map | wheel | ours | 285, 290, 285 | 9 | 2, 0, 0 | 0.26, 0.17, 0.34 m |
+| this map | fused | ours | 160 | 5 | 3 | 0.48 m |
+| this map | fused | senior | 30, 30 | 0 | 5, 5 | never on L1, held by the outer wall |
+| `abu2027_sim_3d_U2` of `br_gz` | wheel | ours | 195 | 7 | 8 | - |
+
+So `wheel` and `ours` stay the default. A good mean in the table above is not enough for a match: one bad turn at the start and the robot
+hangs on the wall. The robot also touches the rail end on L1 in every match with `ours` (about 0.02 m too close), it slides along it.
+
+## Hall
+`env:=field|diamond_hall|diamond_hall_noceil field_pos:=centre|near_stage|near_wall|corner`: the same hall as in `br_gz` (`hall_config`).
+The world is written to `~/.ros/br_gazebo/` at the start. The flat ceiling at 7 m breaks the map, see `docs/localization_howto.md` 10. There is no hall map for this sim yet.
 
 ## /odom is not wheel odometry
 `/odom` and the TF `odom -> base_link` of `planar_move` are the true pose of the robot in the sim, in the field frame, with no error.
@@ -90,6 +141,7 @@ All mounts (xyz and angle) are in `config/sensors.yaml`, the only place to chang
 ### Published topics
 - `/odom` `nav_msgs/Odometry` 50 Hz, true pose (argument `odom_topic`)
 - `/tf` odom -> base_link (argument `odom_tf`), `/tf_static` map -> odom identity (argument `static_map_odom`)
+- `/cloud` `sensor_msgs/PointCloud2` 5 Hz, for Cartographer: `/cloud_raw` without points closer than 0.9 m and with 1 of 100 floor points
 - `/cloud_raw` `sensor_msgs/PointCloud2` 5 Hz, frame `lidar_link` (`lidar_mode` 3d). `/scan` `sensor_msgs/LaserScan` 10 Hz (`lidar_mode` 2d)
 - `/imu` `sensor_msgs/Imu` 200 Hz, frame `imu_link`. `/imu_gz` the same from the Gazebo sensor
 - `/odom_fast` `nav_msgs/Odometry` 200 Hz, true pose, only for `br_gz_imu`
@@ -167,6 +219,7 @@ Way off the path: mean 0.01 m, max 0.08 - 0.24 m (max at the Transfer Area). Gap
 0.03 - 0.04 m at the rail ends on L1. With the window: gzserver 41 %, gzclient 47 %, tracker 5 %, autonomy 5 % of one core.
 
 # TODO
-- The path passes the rail end (3.0, -0.80) with 0.03 m, a pose error of the localization will touch it
+- The path passes the rail end (3.0, -0.80) with 0.03 m, so with Cartographer the robot touches it
+- The pose error grows to 0.2 - 0.4 m in the first seconds, when the robot turns and drives at the same time
+- Cut the ceiling points before Cartographer, then make the hall maps
 - Real mount of the lidar and the camera in `config/sensors.yaml`
-- `/cloud` without the points of the own body, like `br_gz_cloud_filter`

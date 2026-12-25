@@ -124,9 +124,12 @@ std::string WebProfiles::web_simFieldPos() const{
 	return sSimFieldPos;
 }
 
-std::string WebProfiles::web_simMapPath() const{
+std::string WebProfiles::web_simMapPath(const std::string &prefix) const{
 	const std::string env = web_simEnv();
 	std::string name = env == "diamond_hall" ? cfg.sSimMapHall : env == "diamond_hall_noceil" ? cfg.sSimMapHallNoceil : cfg.sSimMapField;
+	if(!prefix.empty()){
+		name = prefix + (env == "diamond_hall" ? "_hall_{field_pos}" : env == "diamond_hall_noceil" ? "_hall_noceil_{field_pos}" : "") + ".pbstream";
+	}
 	const std::string key = "{field_pos}";
 	const std::string pos = web_simFieldPos();
 	for(size_t at = name.find(key); at != std::string::npos; at = name.find(key, at + pos.size())){
@@ -135,7 +138,7 @@ std::string WebProfiles::web_simMapPath() const{
 	return web_expandHome(cfg.sSimMapsDir) + "/" + name;
 }
 
-std::string WebProfiles::expand(const std::string &command) const{
+std::string WebProfiles::expand(const std::string &command, const std::string &mapPrefix) const{
 	std::string out = command;
 	// runtime values, set by the Launch page (the yaml value is only the first one)
 	const std::string env = web_simEnv();
@@ -145,7 +148,7 @@ std::string WebProfiles::expand(const std::string &command) const{
 		{"sim_env", env},
 		{"sim_field_pos", fieldPos},
 		{"sim_env_args", "env:=" + env + " field_pos:=" + fieldPos},
-		{"sim_pbstream", web_simMapPath()}
+		{"sim_pbstream", web_simMapPath(mapPrefix)}
 	};
 	for(const auto &kv : cfg.mSubst){
 		if(runtime.count(kv.first)){
@@ -178,7 +181,7 @@ void WebProfiles::signalGroup(pid_t pgid, int sig) const{
 }
 
 bool WebProfiles::spawn(const tWebProfile &p, tRun &run){
-	const std::string command = expand(p.sCommand);
+	const std::string command = expand(p.sCommand, p.sMapPrefix);
 	const std::string logPath = cfg.sLogDir + "/" + p.sName + ".log";
 	const char *home = std::getenv("HOME");
 	const std::string homeDir = home ? home : "/";
@@ -296,9 +299,9 @@ bool WebProfiles::startInner(const std::string &name, std::string &err, int dept
 bool WebProfiles::web_start(const std::string &name, std::string &err){
 	err.clear();
 	const tWebProfile *prof = find(name);
-	if(prof && prof->bNeedsMap && !std::filesystem::exists(web_simMapPath())){
-		err = "Map not found: " + web_simMapPath() + " (env " + web_simEnv() + (web_simEnv() != "field" ? ", field position " + web_simFieldPos() : "") +
-			"). Make it first with Map the field (Gazebo) for the same environment.";
+	if(prof && prof->bNeedsMap && !std::filesystem::exists(web_simMapPath(prof->sMapPrefix))){
+		err = "Map not found: " + web_simMapPath(prof->sMapPrefix) + " (env " + web_simEnv() + (web_simEnv() != "field" ? ", field position " + web_simFieldPos() : "") +
+			"). Make it first with Map the field for the same environment.";
 		return false;
 	}
 	if(!startInner(name, err, 0)){

@@ -3,12 +3,14 @@
 # drives the gz robot through the ground, the ramp, L1 and L2
 # while cartographer_node maps in 3D. Paths go to /br/poses (br_traj
 # -> tracker), the climb is the tier parameter of br_gz_terrain
-# (what the fake mechanism writes in a match). At
+# (what the fake mechanism writes in a match), TIER_NODE is
+# the node in another sim (br_gazebo: /br_gazebo_terrain). At
 # the end: finish_trajectory and write_state.
 # usage: br_map_route.sh [pbstream]   (default ~/br_stack/maps/abu2027_sim_3d_U2.pbstream)
 OUT=${1:-$HOME/br_stack/maps/abu2027_sim_3d_U2.pbstream}
 LOG=$(mktemp -d /tmp/br_map_route_XXXXXX)
 PATH_TIMEOUT=${PATH_TIMEOUT:-300}
+TIER_NODE=${TIER_NODE:-/br/br_gz_terrain}
 
 say(){ echo "[br_map_route] $*"; }
 
@@ -39,7 +41,8 @@ follow(){
 	timeout $((PATH_TIMEOUT + 10)) ros2 topic echo --no-daemon /br/irob_stat > "$LOG/stat_$name.txt" 2>&1 &
 	local pid=$!
 	sleep 3
-	timeout 30 ros2 topic pub --once /br/poses nav_msgs/msg/Path "$yaml" > "$LOG/pub_$name.txt" 2>&1
+	# keep-alive: with the default 0.1 s the path is sometimes lost
+	timeout 30 ros2 topic pub --once --keep-alive 2 /br/poses nav_msgs/msg/Path "$yaml" > "$LOG/pub_$name.txt" 2>&1
 	local ok=0 near=0 goal=${list##* } p
 	goal=(${goal//,/ })
 	for i in $(seq 1 "$PATH_TIMEOUT"); do
@@ -60,7 +63,7 @@ follow(){
 }
 
 set_tier(){
-	timeout 20 ros2 param set /br/br_gz_terrain tier "$1" > /dev/null 2>&1
+	timeout 20 ros2 param set "$TIER_NODE" tier "$1" > /dev/null 2>&1
 	say "tier $1"
 	sleep 2
 }

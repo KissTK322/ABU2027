@@ -22,6 +22,7 @@ struct tWebProfile{
 	bool bSim = false;				// a Gazebo mode, the page ignores the Space STOP key while it runs
 	bool bSimEnv = false;			// takes the Gazebo environment: {sim_env_args} and {sim_pbstream} in the command
 	bool bNeedsMap = false;			// refuses to start when the map {sim_pbstream} is not there
+	std::string sMapPrefix;			// own map names, "abc" = abc.pbstream, abc_hall_centre.pbstream, empty = sim_map_field, sim_map_hall
 };
 
 struct tWebConfig{

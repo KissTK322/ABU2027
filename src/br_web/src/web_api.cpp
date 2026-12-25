@@ -72,13 +72,21 @@ bool WebApi::web_authorize(const tWebRequest &req, std::string &why){
 // Gazebo environment of the next start: env, field position and the map of that pair
 static json web_simEnvJson(const tWebConfig &cfg, const WebProfiles &profiles){
 	const std::string map = profiles.web_simMapPath();
+	json maps = json::array();
+	for(const auto &p : cfg.vProfiles){
+		if(p.bNeedsMap){
+			const std::string own = profiles.web_simMapPath(p.sMapPrefix);
+			maps.push_back({{"title", p.sTitle}, {"map", own}, {"exists", std::filesystem::exists(own)}});
+		}
+	}
 	return {
 		{"env", profiles.web_simEnv()},
 		{"field_pos", profiles.web_simFieldPos()},
 		{"envs", json::array({"field", "diamond_hall", "diamond_hall_noceil"})},
 		{"field_positions", cfg.vSimFieldPos},
 		{"map", map},
-		{"map_exists", std::filesystem::exists(map)}
+		{"map_exists", std::filesystem::exists(map)},
+		{"maps", maps}
 	};
 }
 

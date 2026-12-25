@@ -1,0 +1,52 @@
+<!-- Map the field in Gazebo Classic with Cartographer 3D, same as br_map_gz
+	The E12 tracker drives the route of br_map_route.sh (ground, ramp, L1, L2) on the
+	true pose, cartographer_node only maps: its TF goes to /tf_carto
+	The trajectory starts at the blue start_B pose. At the end the script writes the pbstream
+	Takes about 11 minutes. auto_route false: send the paths and finish by hand -->
+<launch>
+	<!-- env field, diamond_hall or diamond_hall_noceil, field_pos centre, near_stage, near_wall, corner. The hall
+		is made at every start from the yaml of br_gz (hall_config, empty: the one of env), all sizes are guesses -->
+	<arg name="env" default="field"/>
+	<arg name="field_pos" default="centre"/>
+	<arg name="hall_config" default=""/>
+	<arg name="gui" default="false"/>
+	<arg name="rviz" default="false"/>
+	<arg name="software_render" default="false"/>
+	<arg name="body_mesh" default="true"/>
+	<arg name="pbstream" default="$(env HOME)/br_stack/maps/abu2027_gazebo_3d$(eval '{&quot;diamond_hall&quot;: &quot;_hall_$(var field_pos)&quot;, &quot;diamond_hall_noceil&quot;: &quot;_hall_noceil_$(var field_pos)&quot;}.get(&quot;$(var env)&quot;, &quot;&quot;)').pbstream"/>
+	<arg name="auto_route" default="true"/>
+	<arg name="configuration_basename" default="br_map_3d_gazebo.lua"/>
+	<!-- Odometry for the mapping. /odom is the true pose, only for the map: the localization uses odom_source.
+		/odom_wheel: like the real robot, then use br_map_3d_sim.lua -->
+	<arg name="map_odom" default="/odom"/>
+
+	<!-- Half speed for the mapping run: more scan overlap -->
+	<include file="$(find-pkg-share br_gazebo)/launch/br_drive_gazebo.launch.xml">
+		<arg name="env" value="$(var env)"/>
+		<arg name="field_pos" value="$(var field_pos)"/>
+		<arg name="hall_config" value="$(var hall_config)"/>
+		<arg name="team" value="blue"/>
+		<arg name="zone" value="1"/>
+		<arg name="gui" value="$(var gui)"/>
+		<arg name="rviz" value="$(var rviz)"/>
+		<arg name="software_render" value="$(var software_render)"/>
+		<arg name="body_mesh" value="$(var body_mesh)"/>
+		<arg name="lidar_mode" value="3d"/>
+		<arg name="autonomy" value="false"/>
+		<arg name="pose_source" value="truth"/>
+		<arg name="tracker_params" value="$(find-pkg-share br_gazebo)/config/irob_maneuv3r_sim_map.yaml"/>
+		<arg name="mecanum_params" value="$(find-pkg-share br_gazebo)/config/mecanum_map.yaml"/>
+	</include>
+
+	<node pkg="cartographer_ros" exec="cartographer_node" name="cartographer_node" output="screen"
+		args="-configuration_directory $(find-pkg-share br_autonomy)/lua -configuration_basename $(var configuration_basename)">
+		<param name="use_sim_time" value="true"/>
+		<remap from="imu" to="/imu"/>
+		<remap from="points2" to="/cloud"/>
+		<remap from="odom" to="$(var map_odom)"/>
+		<remap from="/tf" to="/tf_carto"/>
+	</node>
+
+	<!-- The script waits for the lidar and cartographer -->
+	<executable if="$(var auto_route)" cmd="env TIER_NODE=/br_gazebo_terrain bash $(find-pkg-prefix br_gazebo)/lib/br_gazebo/br_map_route.sh $(var pbstream)" output="screen"/>
+</launch>

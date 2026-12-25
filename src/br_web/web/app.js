@@ -222,10 +222,11 @@ function renderEnv() {
   envSeg($('#env-pos'), e.field_positions, POS_NAMES, e.field_pos, (v) => setEnv({ field_pos: v }));
   $('#env-pos-row').hidden = !hall;
   $('#env-note').textContent = '(applies at the next start of a Gazebo mode)';
-  const file = e.map.split('/').pop();
-  const m = $('#env-map');
-  m.textContent = e.map_exists ? `Map: ${file}` : `Map ${file} not found: Cartographer play match needs it, make it first with Map the field (Gazebo) for this environment`;
-  m.className = 'small ' + (e.map_exists ? 'muted' : 'env-missing');
+  // One line per mode that needs a map
+  $('#env-map').replaceChildren(...e.maps.map((m) => {
+    const file = m.map.split('/').pop();
+    return el('div', 'small ' + (m.exists ? 'muted' : 'env-missing'), m.exists ? `${m.title}: map ${file}` : `${m.title}: map ${file} not found, make it first with Map the field for this environment`);
+  }));
 }
 async function setEnv(body) {
   try {
